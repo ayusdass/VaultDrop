@@ -1,0 +1,170 @@
+"""Authorize reads, manage links, and lease ciphertext during active transfers."""
+
+import logging
+import secrets
+from datetime import timedelta
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Query, Request, Response
+from sqlalchemy import and_, case, delete, func, or_, select, update
+from sqlalchemy.orm import Session
+
+from .access import record_access
+from .auth import FILE_ID_PATTERN, bearer_hash, token_hash
+from .envelope import ENVELOPE_VERSION, part_key
+from .models import AccessEvent, DownloadLease, ShareManagement, SharedFile
+
+manage_router = APIRouter(prefix="/api/manage")
+log = logging.getLogger(__name__)
+LEASE_DURATION = timedelta(minutes=2)
+LEASE_HEARTBEAT_SECONDS = 30
+LOG_PAGE_SIZE = 50
+
+
+def available_now():
+    return and_(
+        SharedFile.envelope_version == ENVELOPE_VERSION,
+        SharedFile.revoked_at.is_(None),
+        or_(SharedFile.expires_at.is_(None), SharedFile.expires_at > func.clock_timestamp()),
+        or_(SharedFile.download_limit.is_(None), SharedFile.downloads_used < SharedFile.download_limit),
+    )
+
+
+def first_key(share: SharedFile) -> str:
+    return part_key(share.id, 0) if share.chunk_count is not None else share.id
+
+
+def published_share(request: Request, file_id: str, *, viewed: bool = False) -> SharedFile | None:
+    if FILE_ID_PATTERN.fullmatch(file_id) is None:
+        return None
+    with request.app.state.sessions(expire_on_commit=False) as db, db.begin():
+        share = db.scalar(select(SharedFile).where(SharedFile.id == file_id, available_now()))
+        if share is not None and viewed and not share.view_only and share.download_limit is not None:
+            record_access(db, request, share.id, "viewed")
+        return share
+
+
+def admit_download(request: Request, file_id: str, *, view_only: bool = False, signed: bool = False):
+    if FILE_ID_PATTERN.fullmatch(file_id) is None:
+        return None
+    state = request.app.state
+    transfer_token = secrets.token_urlsafe(32) if signed else None
+    lease_id = token_hash(transfer_token)[:16].hex() if transfer_token is not None else secrets.token_hex(16)
+    source = None
+    try:
+        with state.sessions(expire_on_commit=False) as db, db.begin():
+            # PostgreSQL rechecks these predicates after waiting for a concurrent
+            # update. Only the successful UPDATE can grant a download and a lease.
+            share = db.scalars(
+                update(SharedFile)
+                .where(SharedFile.id == file_id, available_now(), SharedFile.view_only == view_only)
+                .values(downloads_used=case(
+                    (SharedFile.download_limit.is_(None), SharedFile.downloads_used),
+                    else_=SharedFile.downloads_used + 1,
+                ))
+                .returning(SharedFile)
+            ).one_or_none()
+            if share is None:
+                return None
+
+            # Opening the first object in this transaction rolls the admission
+            # back if ciphertext is already missing. Subsequent failures count.
+            if signed:
+                state.storage.require_object(first_key(share))
+            else:
+                source = state.storage.open(first_key(share))
+            db.add(DownloadLease(
+                id=lease_id, file_id=share.id,
+                expires_at=func.clock_timestamp() + LEASE_DURATION,
+            ))
+            if share.download_limit is not None:
+                record_access(db, request, share.id, "viewed" if view_only else "downloaded")
+    except BaseException:
+        if source is not None:
+            source.close()
+        raise
+    return share, source, transfer_token if transfer_token is not None else lease_id
+
+
+def renew_lease(sessions, file_id: str, lease_id: str) -> None:
+    with sessions.begin() as db:
+        # Serialize a renewal with cleanup's exclusive share lock. Cleanup must
+        # see a renewal that began just before the old lease expired.
+        share_id = db.scalar(
+            select(SharedFile.id).where(SharedFile.id == file_id)
+            .with_for_update(read=True, key_share=True)
+        )
+        if share_id is None:
+            raise RuntimeError("Active download lost its storage lease.")
+        renewed = db.scalar(
+            update(DownloadLease)
+            .where(
+                DownloadLease.id == lease_id, DownloadLease.file_id == file_id,
+                DownloadLease.expires_at > func.clock_timestamp(),
+            )
+            .values(expires_at=func.clock_timestamp() + LEASE_DURATION)
+            .returning(DownloadLease.id)
+        )
+        if renewed is None:
+            raise RuntimeError("Active download lost its storage lease.")
+
+
+def release_lease(sessions, lease_id: str) -> None:
+    with sessions.begin() as db:
+        db.execute(delete(DownloadLease).where(DownloadLease.id == lease_id))
+
+
+def require_owner(db: Session, request: Request, file_id: str) -> None:
+    candidate = bearer_hash(request)
+    if candidate is None or FILE_ID_PATTERN.fullmatch(file_id) is None:
+        raise HTTPException(404, "Manage link unavailable.")
+    owner = db.get(ShareManagement, file_id)
+    if owner is None or not secrets.compare_digest(owner.token_hash, candidate):
+        raise HTTPException(404, "Manage link unavailable.")
+
+
+@manage_router.get("/{file_id}")
+def manage_details(request: Request, file_id: str, offset: Annotated[int, Query(ge=0)] = 0):
+    with request.app.state.sessions() as db:
+        require_owner(db, request, file_id)
+        result = db.execute(
+            select(SharedFile, available_now().label("available")).where(SharedFile.id == file_id)
+        ).one_or_none()
+        share, available = result if result else (None, False)
+        events = db.scalars(
+            select(AccessEvent)
+            .where(AccessEvent.file_id == file_id)
+            .order_by(AccessEvent.occurred_at.desc(), AccessEvent.id.desc())
+            .offset(offset)
+            .limit(LOG_PAGE_SIZE + 1)
+        ).all()
+        return {
+            "available": available,
+            "view_only": share.view_only if share is not None else None,
+            "expires_at": share.expires_at if share is not None else None,
+            "downloads_used": share.downloads_used if share is not None else None,
+            "download_limit": share.download_limit if share is not None else None,
+            "events": [
+                {
+                    "timestamp": event.occurred_at,
+                    "country": event.country,
+                    "browser": event.browser,
+                    "device": event.device,
+                    "action": event.action,
+                }
+                for event in events[:LOG_PAGE_SIZE]
+            ],
+            "next_offset": offset + LOG_PAGE_SIZE if len(events) > LOG_PAGE_SIZE else None,
+        }
+
+
+@manage_router.post("/{file_id}/revoke", status_code=204)
+def revoke(request: Request, file_id: str):
+    with request.app.state.sessions.begin() as db:
+        require_owner(db, request, file_id)
+        db.execute(
+            update(SharedFile)
+            .where(SharedFile.id == file_id, SharedFile.revoked_at.is_(None))
+            .values(revoked_at=func.clock_timestamp())
+        )
+    return Response(status_code=204)

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manage a share · VaultDrop</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script type="module" src="/static/manage.js"></script>
+</head>
+<body>
+  <header class="site-header"><a class="wordmark" href="/">VaultDrop</a></header>
+  <main>
+    <h1>Manage a share</h1>
+    <section class="panel" aria-label="Share controls and access log">
+      <p id="status" class="status" role="status">Opening manage link…</p>
+      <div id="controls" hidden>
+        <p id="share-state"></p>
+        <div class="link-row">
+          <button id="revoke" type="button" hidden>Revoke link</button>
+          <button id="refresh" class="secondary" type="button">Refresh log</button>
+        </div>
+        <h2 class="manage-heading">Access log</h2>
+        <p id="empty-log" hidden>No access recorded yet.</p>
+        <div id="access-log" class="table-scroll" hidden>
+          <table>
+            <thead>
+              <tr><th scope="col">Time</th><th scope="col">Action</th><th scope="col">Country</th><th scope="col">Browser</th><th scope="col">Device</th></tr>
+            </thead>
+            <tbody id="events"></tbody>
+          </table>
+        </div>
+        <button id="older" class="secondary" type="button" hidden>Load older events</button>
+      </div>
+      <noscript>Enable JavaScript to use the manage link.</noscript>
+    </section>
+  </main>
+</body>
+</html>

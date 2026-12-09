@@ -1,0 +1,193 @@
+# VaultDrop
+
+VaultDrop is a zero-knowledge file-sharing app. The sender's browser cleans and encrypts the file. The recipient's browser decrypts it. FastAPI manages access, PostgreSQL stores link and access records, and object storage holds ciphertext.
+
+## Features
+
+- **Encrypted sharing.** Each file gets a random 256-bit AES-GCM key. The browser encrypts the contents, filename, MIME type, and any watermark label. Optional password protection wraps the file key with a key derived using PBKDF2-SHA256, a random salt, and 600,000 iterations.
+- **Metadata review.** Before upload, VaultDrop reports what it removed from JPEG, PNG, WebP, and PDF files. Other formats display a warning. Image data is preserved where possible. Images that need orientation or color conversion can become lossless PNGs.
+- **Resumable transfers.** Uploads use 5 MB chunks and resume after a dropped connection while the sender keeps the tab open. The default file size limit is 500 MB. Recipients decrypt one chunk at a time. Compatible browsers save directly to disk. Other browsers use an in-memory fallback up to 32 MiB.
+- **Sharing controls.** Links expire after one hour, one day, or seven days. A limit of 1–100 controls downloads or views. A private manage link lets the sender revoke the share and view a country-level access log.
+- **View-only sharing.** Compatible images and PDFs display on a canvas with the recipient label and UTC date. The viewer caps source files at 32 MiB and shows a still frame for animated images.
+- **Abuse controls.** Production uploads require Turnstile. VaultDrop also applies IP-based request limits, daily upload quotas, and a storage cap. Recipients can report abuse.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    S["Sender browser"] -->|"Review metadata, encrypt and upload parts"| A["FastAPI on Render"]
+    S -.->|"Share URL with key after #"| R["Recipient browser"]
+    S -->|"Solve CAPTCHA in a separate tab"| T["Cloudflare Turnstile"]
+    A -->|"Validate the CAPTCHA token"| T
+    A <-->|"Link metadata, quotas and audit records over TLS"| P[("PostgreSQL")]
+    A -->|"Write and delete encrypted parts"| O[("Private Cloudflare R2")]
+    R <-->|"Claim a download or view and get signed URLs"| A
+    O -->|"Send ciphertext using short-lived URLs"| R
+    R -->|"Decrypt locally"| V["Save to disk or show a watermarked canvas"]
+```
+
+Development defaults to a local object store. Production uses private R2 and PostgreSQL with certificate-verified TLS. The frontend uses plain HTML, CSS, and JavaScript, with self-hosted pdf-lib and PDF.js. The Turnstile script is the third-party exception and loads only in the separate verification tab.
+
+## How zero-knowledge sharing works
+
+1. The sender selects a file and reviews the metadata report. The browser generates a new key and encrypts the reviewed copy. Each chunk has a unique IV, and its index, total count, and final-chunk flag are authenticated.
+2. The browser puts the key after `#` in the share URL. For password-protected shares, this fragment carries the wrapped key. The browser keeps the fragment out of HTTP requests, and the sender shares the password separately. [MDN on URI fragments](https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Fragment)
+3. The recipient's browser reads the fragment, unlocks the key if needed, fetches ciphertext, and authenticates and decrypts it locally. A failed verification aborts a streamed save before it commits.
+4. The manage link carries a separate secret. PostgreSQL stores its hash. The manage link grants access to the audit log and revocation control.
+
+### Access and cleanup
+
+A single conditional PostgreSQL update claims each download or view. A limit of one burns the link on the first admitted transfer. Opening the share page, checking the key, and canceling the direct save picker leave that slot available. A transfer that fails after admission still uses its slot.
+
+Expired, revoked, used-up, and unknown public links show the same unavailable page. Revocation blocks new access immediately and stops issuing new production transfer URLs. R2 URLs already issued remain usable until they expire, normally up to 60 seconds. Cleanup removes retired ciphertext and file records after active leases release or expire. The owner log remains available for seven days after cleanup.
+
+## Local setup on macOS
+
+Install Python, PostgreSQL, and Node.js with Homebrew. Python 3.11 or newer works. Node.js is for the JavaScript tests.
+
+```sh
+brew install python@3.14 postgresql@18 node@24
+brew services start postgresql@18
+export PATH="$(brew --prefix postgresql@18)/bin:$PATH"
+
+createuser --pwprompt vaultdrop
+createdb --owner=vaultdrop vaultdrop
+createdb --owner=vaultdrop vaultdrop_test
+```
+
+From the VaultDrop directory, install dependencies and copy the example environment file. Edit the local PostgreSQL password in `.env`. Percent-encode special characters in connection URL usernames and passwords.
+
+```sh
+python3.14 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-dev.txt
+cp .env.example .env
+# Edit .env before continuing.
+python -m alembic upgrade head
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers
+```
+
+Open VaultDrop on loopback. The local setup stores ciphertext under `var/objects`. With the Turnstile settings blank, development runs without CAPTCHA. Web Crypto works on loopback and HTTPS. [Open local VaultDrop](http://127.0.0.1:8000)
+
+## Cloudflare setup
+
+### Turnstile keys
+
+In the Cloudflare dashboard, open **Turnstile → Add widget**. Give the widget a name, add the exact hostname from `APP_ORIGIN` without the scheme or path, and choose **Managed** mode. Leave pre-clearance off. Save the site key as `TURNSTILE_SITE_KEY` and the secret key as `TURNSTILE_SECRET_KEY`. Use real keys in production. For local checks, Cloudflare publishes test keys that work with loopback. [Create a Turnstile widget](https://developers.cloudflare.com/turnstile/get-started/widget-management/dashboard/) · [Turnstile test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/)
+
+### Private R2 bucket
+
+1. Open **R2 Object Storage → Create bucket**. Use a dedicated bucket on the default S3 endpoint. Keep the public development URL disabled and leave public custom domains unset. [Create an R2 bucket](https://developers.cloudflare.com/r2/buckets/create-buckets/) · [R2 public access settings](https://developers.cloudflare.com/r2/buckets/public-buckets/)
+2. In the R2 overview, open **API Tokens → Manage**. Create an account API token with **Object Read & Write**, scoped to the VaultDrop bucket. Save the account ID, bucket name, access key ID, and secret access key as `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY`. [R2 credentials and permissions](https://developers.cloudflare.com/r2/api/tokens/)
+3. In the bucket's **Settings → CORS Policy**, add this rule using your exact `APP_ORIGIN`. The app uploads objects server-side. Browser downloads use presigned GET URLs. [R2 CORS for presigned URLs](https://developers.cloudflare.com/r2/buckets/cors/)
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://vaultdrop-example.onrender.com"],
+    "AllowedMethods": ["GET"],
+    "AllowedHeaders": ["Range"],
+    "ExposeHeaders": ["Content-Range"]
+  }
+]
+```
+
+## Optional country lookup with GeoLite2
+
+1. Create a free GeoLite2 account with MaxMind, then sign in. In **Download Files**, download the **GeoLite2 Country** binary database, extract its `.mmdb`, and set `GEOIP_COUNTRY_DB` to the local path. Keep the file outside the frontend and out of Git. [GeoLite2 account and downloads](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data/)
+2. For Render, create a license key under **Manage License Keys**. Add your account ID and key to the service's environment as `MAXMIND_ACCOUNT_ID` and `MAXMIND_LICENSE_KEY`, and set `GEOIP_COUNTRY_DB=var/geoip/GeoLite2-Country.mmdb`. Redeploy. The build downloads the current Country database and installs it locally. Rebuild periodically to refresh the database under MaxMind's terms. [MaxMind database downloads and updates](https://dev.maxmind.com/geoip/updating-databases/)
+3. The access log displays **Unknown** for unconfigured lookups, private addresses, and addresses with no country match. Access records contain the country code, time, coarse browser and device type, and whether a view or download was recorded. VaultDrop discards the full IP after processing the request and uses a keyed identifier for quotas.
+
+## Deploy to Render
+
+The Blueprint configures a free web service that auto-deploys from GitHub after its checks pass. Create the PostgreSQL database separately so the app can use a restricted runtime role and the operator can keep the migration credentials off the web service. [Render Blueprint reference](https://render.com/docs/blueprint-spec)
+
+### 1. Prepare PostgreSQL
+
+Create a dedicated Render Postgres database named `vaultdrop`. Copy its **External Database URL** and keep the full hostname. Use `sslmode=verify-full&sslrootcert=system` in both the migration URL and runtime URL when using current libpq. A trusted CA bundle path also works. Render's internal endpoint uses self-signed certificates and does not support the verification mode VaultDrop requires. Limit the database's external allowlist to the Render service's outbound CIDRs and the operator IPs needed for migrations. Use Render's published outbound ranges for this database allowlist. [Render Postgres connection options](https://render.com/docs/postgresql-creating-connecting) · [Render certificate verification](https://render.com/tutorials/postgres-on-render/connection-strings) · [Render outbound IPs](https://render.com/docs/outbound-ip-addresses)
+
+Open a `psql` session to the dedicated database using the owner connection. The examples below assume the `public` schema and database name `vaultdrop`. Create a restricted login and set its password at the prompt.
+
+```sql
+CREATE ROLE vaultdrop_runtime LOGIN
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+\password vaultdrop_runtime
+
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+REVOKE CONNECT, TEMPORARY ON DATABASE vaultdrop FROM PUBLIC;
+GRANT CONNECT ON DATABASE vaultdrop TO vaultdrop_runtime;
+GRANT USAGE ON SCHEMA public TO vaultdrop_runtime;
+```
+
+On your Mac, from the activated virtual environment, run Alembic with the owner URL in `DATABASE_MIGRATION_URL`. Set it privately in the shell or in your ignored local configuration file. Keep the verification parameters on the URL.
+
+```sh
+APP_ENV=production python -m alembic upgrade head
+```
+
+Back in the owner `psql` session, grant the web role access to the application tables.
+
+```sql
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+  public.shared_files, public.upload_sessions, public.share_management,
+  public.download_leases, public.rate_windows, public.upload_quotas
+TO vaultdrop_runtime;
+
+GRANT SELECT, INSERT ON TABLE public.access_events TO vaultdrop_runtime;
+GRANT SELECT, INSERT, DELETE ON TABLE public.abuse_reports TO vaultdrop_runtime;
+```
+
+Build the web service's `DATABASE_URL` using the same external hostname, the runtime role, and the TLS verification parameters. Enter the URL in Render's environment settings.
+
+```text
+postgresql+psycopg://vaultdrop_runtime:ENCODED_PASSWORD@EXTERNAL_HOST:5432/vaultdrop?sslmode=verify-full&sslrootcert=system
+```
+
+VaultDrop rejects an administrative runtime role at startup. On free Render, apply future migrations with the owner connection before pushing a release that needs them, and explicitly grant access to any new tables. Free web services skip pre-deploy commands. [Render deploy steps](https://render.com/docs/deploys)
+
+### 2. Connect the GitHub repository
+
+1. Put the contents of this project directory at the root of your GitHub repository, then push the code. Check that GitHub Actions finishes successfully.
+2. In Render, choose **New → Blueprint** and connect that repository. Enter the real service origin, runtime `DATABASE_URL`, R2 credentials, and Turnstile keys when prompted. Generate `SECURITY_HMAC_KEY` with `openssl rand -hex 32`. Keep the scope of the R2 keys to the dedicated bucket.
+3. Set `APP_ORIGIN` to the actual assigned HTTPS URL. Match it in R2 CORS and use its hostname for the Turnstile widget. Enable the optional GeoLite2 environment variables if you want country lookup.
+4. Start the service and verify `/health`. Upload and save a test file, revoke another test link, and check the manage log. In DevTools the recipient should fetch ciphertext from the R2 S3 API endpoint. The request to VaultDrop should contain only the URL path before `#`. [Deploy a Render Blueprint](https://render.com/docs/infrastructure-as-code)
+
+Render forwards visitor addresses in `X-Forwarded-For`. For per-visitor quotas and country lookup, set `TRUSTED_PROXY_CIDRS` to verified ingress proxy ranges for your deployment, including the trusted hops closest to the app. VaultDrop processes the forwarded chain only when the immediate peer is trusted. With no trusted proxy configured, the app uses the socket peer, so visitors behind the same proxy can share limits and country can be **Unknown**. [How Render forwards visitor IPs](https://render.com/articles/how-render-handles-ddos-attacks)
+
+## Run the checks
+
+Export `VAULTDROP_TEST_DATABASE_URL` for the separate local test database. Its user needs permission to create disposable schemas. The tests use local storage and simulated R2 operations. CI runs the Python tests on PostgreSQL 18, the JavaScript tests, and a strict dependency audit on each push.
+
+```sh
+export VAULTDROP_TEST_DATABASE_URL='postgresql+psycopg://vaultdrop:replace_me@127.0.0.1:5432/vaultdrop_test'
+python -m pytest -q
+node --test tests/*.test.mjs
+python -m alembic check
+```
+
+For the browser test page, serve the fixtures and frontend assets on loopback from the project root.
+
+```sh
+vaultdrop_check_dir="$(mktemp -d)"
+mkdir "$vaultdrop_check_dir/tests"
+cp tests/browser.html tests/browser-checks.mjs "$vaultdrop_check_dir/tests/"
+ln -s "$PWD/frontend" "$vaultdrop_check_dir/frontend"
+python -m http.server --bind 127.0.0.1 --directory "$vaultdrop_check_dir" 8765
+```
+
+Open the browser checks page. It verifies a two-chunk round trip, JPEG comment removal, and removal of the PDF Info dictionary and XMP. [Open the local browser checks](http://127.0.0.1:8765/tests/browser.html)
+
+Check a file with known metadata, interrupt a chunked upload and reconnect, then try a password-protected link and a watermarked multipage PDF. Compare the saved file with the expected cleaned copy. To review abuse reports, an operator can query `abuse_reports` with a separate administrative connection. VaultDrop retains reports for 30 days.
+
+If you deliberately change shipped frontend scripts or styles, run `python tools/generate_integrity.py` and commit the updated manifest with the assets. Startup verifies that the shipped files match it.
+
+## Known limitations
+
+- **Server-delivered JavaScript.** Encryption protects against a party that obtains the database or ciphertext alone. A compromised server or build that changes the JavaScript can capture the file, password, or key in the browser. Integrity hashes help detect asset changes against the expected release. A server that controls both the page and its expected hashes can still deliver modified JavaScript.
+- **View-only and screenshots.** The repeated watermark can help trace a leaked copy to its assigned label, which the sender enters. A recipient can take screenshots, record the screen, or extract the decrypted file using a modified browser.
+- **Forwarding and passwords.** Anyone with the full link can access an unprotected share while it remains available. A password-protected link also requires the password. A stolen password-protected link allows offline password guessing, so use a strong, unique passphrase.
+- **Metadata scope.** Cleanup does not redact visible text, annotations, or identifiers embedded in the actual content. Protected PDFs need an unlocked copy, and rewriting a PDF can invalidate its digital signatures. Unsupported formats may still contain metadata.
+- **Browser resources.** Very large PDFs may exceed the browser's memory during metadata cleanup. The in-memory download fallback and view-only mode use a 32 MiB cap. Closing or refreshing the upload tab ends that browser session's resume.
+- **Free hosting.** Render's free web service can sleep, delaying scheduled cleanup. Its local filesystem is temporary, so production user uploads go to R2. Free Render Postgres expires after 30 days. Use a durable plan or service for long-lived data. [Render free-tier limits](https://render.com/docs/free)
+
+See [THREAT_MODEL.md](THREAT_MODEL.md) for the trust boundaries, attacker assumptions, and retained data.

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open a file · VaultDrop</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script type="module" src="/static/download.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="wordmark" href="/">VaultDrop</a>
+  </header>
+  <main id="file-page">
+    <h1 id="file-heading">Open a file</h1>
+    <p id="file-notice" class="notice">Your browser uses the key in your share link to decrypt the file.</p>
+    <section class="panel" aria-label="File download">
+      <div id="unlock-settings" hidden>
+        <label for="unlock-password">Share password</label>
+        <input id="unlock-password" type="password" maxlength="256" autocomplete="current-password">
+      </div>
+      <button id="decrypt" type="button" hidden>Decrypt file</button>
+      <section id="decrypted-file" aria-label="Decrypted file" hidden>
+        <p><strong id="file-name"></strong></p>
+        <button id="save-file" type="button">Save file</button>
+      </section>
+      <p id="status" class="status" role="status"></p>
+      <noscript>Enable JavaScript to decrypt and save this file.</noscript>
+    </section>
+    <section id="view-panel" class="view-panel" aria-label="Watermarked viewer" hidden>
+      <p><strong id="view-filename"></strong></p>
+      <p id="watermark-label" class="option-note"></p>
+      <nav id="page-navigation" aria-label="PDF pages" hidden>
+        <button id="previous-page" class="secondary" type="button">Previous page</button>
+        <span id="page-count" aria-live="polite"></span>
+        <button id="next-page" class="secondary" type="button">Next page</button>
+      </nav>
+      <p id="viewer-status" class="status" role="status"></p>
+      <canvas id="view-canvas" role="img" hidden>Your browser needs canvas support to display the file.</canvas>
+    </section>
+    <details id="abuse-report" class="abuse-report" hidden>
+      <summary>Report abuse</summary>
+      <form id="abuse-form">
+        <label for="abuse-reason">Reason</label>
+        <select id="abuse-reason" required>
+          <option value="">Choose a reason</option>
+          <option value="spam">Spam or phishing</option>
+          <option value="malware">Malware</option>
+          <option value="harassment">Harassment</option>
+          <option value="illegal-content">Illegal content</option>
+          <option value="other">Other</option>
+        </select>
+        <button type="submit" class="secondary">Send report</button>
+        <p id="abuse-status" class="status" role="status"></p>
+      </form>
+    </details>
+  </main>
+</body>
+</html>

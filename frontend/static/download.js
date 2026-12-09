@@ -1,0 +1,243 @@
+import {EncryptedFileError, importShareKey, openEncryptedFile} from "./crypto.mjs";
+import {isPasswordLink} from "./password.mjs";
+import {VIEW_MAX_BYTES} from "./file-types.mjs";
+import {ciphertextBody} from "./ciphertext-network.mjs";
+import {protectViewer, showViewer} from "./viewer.mjs";
+
+const MEMORY_LIMIT = 32 * 1024 * 1024;
+const [, id] = window.location.pathname.match(/^\/f\/([0-9a-f]{32})$/) ?? [];
+const decryptButton = document.querySelector("#decrypt");
+const decryptedFile = document.querySelector("#decrypted-file");
+const filename = document.querySelector("#file-name");
+const saveButton = document.querySelector("#save-file");
+const status = document.querySelector("#status");
+const viewer = document.querySelector("#view-panel");
+const unlockSettings = document.querySelector("#unlock-settings");
+const unlockPassword = document.querySelector("#unlock-password");
+const abuse = document.querySelector("#abuse-report");
+const abuseForm = document.querySelector("#abuse-form");
+const abuseStatus = document.querySelector("#abuse-status");
+
+if (id) {
+  abuse.hidden = false;
+  abuseForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = abuseForm.querySelector("button");
+    button.disabled = true;
+    try {
+      const response = await fetch("/api/reports", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({file_id: id, reason: document.querySelector("#abuse-reason").value}),
+      });
+      abuseStatus.textContent = response.ok ? "Report received." : "The report could not be sent. Try again later.";
+    } catch {
+      abuseStatus.textContent = "The report could not be sent. Try again later.";
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+const heading = document.querySelector("#file-heading");
+const notice = document.querySelector("#file-notice");
+let viewerActivated = false;
+
+function activateViewer() {
+  if (viewerActivated) return;
+  viewerActivated = true;
+  decryptedFile.remove();
+  document.querySelector("#file-page").classList.add("wide-viewer");
+  document.title = "View-only file · VaultDrop";
+  heading.textContent = "View-only file";
+  notice.textContent = "The watermark helps trace leaks. Recipients can still take screenshots.";
+  decryptButton.textContent = "Open viewer";
+  protectViewer(viewer);
+}
+
+if (!globalThis.crypto?.subtle) {
+  status.textContent = "Decryption requires HTTPS or a localhost address.";
+} else if (id) {
+  window.addEventListener("hashchange", () => window.location.reload());
+  enableDownload();
+}
+
+function suggestedFilename(name) {
+  const forbidden = '\\/:*?"<>|';
+  const cleaned = Array.from(name, (character) =>
+    forbidden.includes(character) || character.charCodeAt(0) < 32 ? "_" : character,
+  ).join("").trim().replace(/\.+$/, "");
+  return cleaned || "vaultdrop-file";
+}
+
+async function saveToDisk(handle, download) {
+  let writable;
+  try {
+    writable = await handle.createWritable();
+    for await (const chunk of download.chunks) await writable.write(chunk);
+    // Commit only when every tag and the end of the stream verify.
+    await writable.close();
+  } catch (error) {
+    if (writable) await writable.abort().catch(() => {});
+    throw error;
+  } finally {
+    await download.discard();
+  }
+}
+
+async function enableDownload() {
+  let key;
+  const fragment = window.location.hash;
+  const protectedLink = isPasswordLink(fragment);
+  try {
+    if (!protectedLink) key = await importShareKey(fragment);
+    else {
+      unlockSettings.hidden = false;
+      unlockPassword.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !decryptButton.disabled) decryptButton.click();
+      });
+    }
+  } catch {
+    status.textContent = "This link is missing a valid decryption key. Open the full share link.";
+    return;
+  }
+
+  const directSave = typeof window.showSaveFilePicker === "function";
+  let metadata;
+  let objectUrl;
+  const request = new AbortController();
+  decryptButton.hidden = false;
+
+  async function fetchEncrypted(section) {
+    const response = await fetch(`/api/files/${id}/${section}`, {signal: request.signal});
+    if (response.status === 404) {
+      window.location.replace("/unavailable");
+      return null;
+    }
+    if (!response.ok || !response.body) throw new Error("Could not download the encrypted file.");
+    return openEncryptedFile(await ciphertextBody(response, id, section, request.signal), key);
+  }
+
+  decryptButton.addEventListener("click", async () => {
+    decryptButton.disabled = true;
+    status.textContent = "Checking the encrypted file…";
+    try {
+      if (!key) {
+        try {
+          key = await importShareKey(fragment, unlockPassword.value);
+          unlockPassword.value = "";
+          unlockSettings.hidden = true;
+        } catch {
+          status.textContent = "Could not unlock the share. Check the password and open the full link.";
+          return;
+        }
+      }
+      const preview = await fetchEncrypted("metadata");
+      if (!preview) return;
+      metadata = preview.metadata;
+      await preview.discard();
+
+      if (metadata.viewOnly) {
+        activateViewer();
+        if (preview.size > VIEW_MAX_BYTES) {
+          status.textContent = "This file exceeds the 32 MiB view-only limit.";
+          return;
+        }
+        status.textContent = "Opening the watermarked viewer…";
+        const download = await fetchEncrypted("view");
+        if (!download) return;
+        if (!download.metadata.viewOnly || download.metadata.recipientLabel !== metadata.recipientLabel ||
+            download.metadata.mimeType !== metadata.mimeType || download.size !== preview.size) {
+          await download.discard();
+          throw new EncryptedFileError("View metadata changed.");
+        }
+        await showViewer(viewer, download);
+        decryptButton.hidden = true;
+        viewer.hidden = false;
+        status.textContent = "";
+        return;
+      }
+
+      if (!directSave) {
+        if (preview.size > MEMORY_LIMIT) {
+          status.textContent = "This browser can decrypt files up to 32 MiB in memory. Open the full link in Chrome to save this larger file.";
+          return;
+        }
+
+        status.textContent = "Downloading and decrypting…";
+        const download = await fetchEncrypted("download");
+        if (!download) return;
+        if (download.metadata.viewOnly) {
+          await download.discard();
+          throw new EncryptedFileError("This file is view-only.");
+        }
+        const parts = [];
+        for await (const chunk of download.chunks) parts.push(new Blob([chunk]));
+        objectUrl = URL.createObjectURL(new Blob(parts, {type: "application/octet-stream"}));
+      }
+
+      filename.textContent = metadata.name;
+      decryptButton.hidden = true;
+      decryptedFile.hidden = false;
+      status.textContent = directSave ? "Choose where to save the file." : "File decrypted and ready to save.";
+    } catch (error) {
+      status.textContent = error instanceof EncryptedFileError
+        ? "Could not verify the file. The key may be wrong, or the file may be incomplete or changed. No file was saved."
+        : (viewerActivated ? "The watermarked viewer could not display this file." :
+          "The encrypted file could not be downloaded. Try again.");
+    } finally {
+      decryptButton.disabled = false;
+    }
+  });
+
+  saveButton.addEventListener("click", async () => {
+    if (!metadata || metadata.viewOnly) return;
+    if (!directSave) {
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = metadata.name;
+      link.click();
+      return;
+    }
+
+    saveButton.disabled = true;
+    let handle;
+    try {
+      handle = await window.showSaveFilePicker({suggestedName: suggestedFilename(metadata.name)});
+    } catch (error) {
+      status.textContent = error.name === "AbortError"
+        ? "Save canceled. Choose a location to try again."
+        : "Could not open the save dialog. Choose a location to try again.";
+      saveButton.disabled = false;
+      return;
+    }
+
+    try {
+      status.textContent = "Decrypting and saving…";
+      const download = await fetchEncrypted("download");
+      if (!download) return;
+      if (download.metadata.viewOnly) {
+        await download.discard();
+        throw new EncryptedFileError("This file is view-only.");
+      }
+      await saveToDisk(handle, download);
+      saveButton.hidden = true;
+      status.textContent = "File saved.";
+    } catch (error) {
+      decryptedFile.hidden = true;
+      decryptButton.hidden = false;
+      status.textContent = error instanceof EncryptedFileError
+        ? "Download failed verification. The file was incomplete or changed. The partial save was discarded."
+        : "The file could not be saved. Try downloading again.";
+    } finally {
+      saveButton.disabled = false;
+    }
+  });
+
+  window.addEventListener("pagehide", () => {
+    request.abort();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) window.location.reload();
+  });
+}

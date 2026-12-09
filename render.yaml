@@ -1,0 +1,39 @@
+services:
+  - type: web
+    name: vaultdrop
+    runtime: python
+    plan: free
+    autoDeployTrigger: checksPass
+    healthCheckPath: /health
+    buildCommand: >-
+      python -m pip install -r requirements.txt &&
+      python -c 'from backend.integrity import verify_assets; verify_assets()' &&
+      python tools/install_geoip.py
+    startCommand: >-
+      python -m uvicorn backend.main:app --host 0.0.0.0 --port "$PORT"
+      --no-access-log --no-proxy-headers
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.14.10"
+      - key: APP_ENV
+        value: production
+      - key: STORAGE_BACKEND
+        value: r2
+      - key: APP_ORIGIN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: SECURITY_HMAC_KEY
+        sync: false
+      - key: TURNSTILE_SITE_KEY
+        sync: false
+      - key: TURNSTILE_SECRET_KEY
+        sync: false
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_BUCKET
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false

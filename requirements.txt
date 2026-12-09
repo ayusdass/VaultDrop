@@ -1,0 +1,13 @@
+# VaultDrop runtime dependencies for Python 3.11 and newer.
+alembic==1.20.1
+anyio==4.16.0
+boto3==1.44.20
+botocore==1.44.20
+fastapi==0.165.2
+maxminddb==3.3.0
+psycopg[binary]==3.3.10
+pydantic==2.14.4
+python-dotenv==1.2.4
+SQLAlchemy==2.1.10
+starlette==1.10.0
+uvicorn==0.56.0

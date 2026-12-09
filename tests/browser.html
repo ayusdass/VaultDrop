@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>VaultDrop browser checks</title>
+  <script defer src="../frontend/static/vendor/pdf-lib-1.17.1.min.js"
+          integrity="sha384-Ei4AShbMzdTcG3hFGt1dmbTNNuaWssAHLpExzyLnjQkF7mXF/ykvvMX+kHQpxmmA"></script>
+  <script type="module" src="./browser-checks.mjs"
+          integrity="sha384-iHRcnmNuu05TH/sy6mxplUNPZIlgyGiPjC+JqmFbjL4aTTWlSRlgI2hy0bgAzoJX"></script>
+</head>
+<body>
+  <main>
+    <h1>VaultDrop browser checks</h1>
+    <p id="status" role="status">Running local checks on generated test files.</p>
+    <ul id="results"></ul>
+  </main>
+</body>
+</html>

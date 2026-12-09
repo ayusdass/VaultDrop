@@ -1,0 +1,24 @@
+# Local configuration, credentials, and providers' database files
+.env
+.env.*
+!.env.example
+.netrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.mmdb
+var/
+
+# Local checks and generated files
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+node_modules/
+playwright-report/
+test-results/
+.DS_Store
