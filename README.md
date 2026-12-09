@@ -104,7 +104,7 @@ The Blueprint configures a free web service that auto-deploys from GitHub after 
 
 ### 1. Prepare PostgreSQL
 
-Create a dedicated Render Postgres database named `vaultdrop`. Copy its **External Database URL** and keep the full hostname. Use `sslmode=verify-full&sslrootcert=system` in both the migration URL and runtime URL when using current libpq. A trusted CA bundle path also works. Render's internal endpoint uses self-signed certificates and does not support the verification mode VaultDrop requires. Limit the database's external allowlist to the Render service's outbound CIDRs and the operator IPs needed for migrations. Use Render's published outbound ranges for this database allowlist. [Render Postgres connection options](https://render.com/docs/postgresql-creating-connecting) · [Render certificate verification](https://render.com/tutorials/postgres-on-render/connection-strings) · [Render outbound IPs](https://render.com/docs/outbound-ip-addresses)
+Create a dedicated Render Postgres database named `vaultdrop`. Copy its **External Database URL** and keep the full hostname. Use `sslmode=verify-full&sslrootcert=system` in both the migration URL and runtime URL. Render's internal endpoint uses self-signed certificates and does not support the verification mode VaultDrop requires. Limit the database's external allowlist to the Render service's outbound CIDRs and the operator IPs needed for migrations. Use Render's published outbound ranges for this database allowlist. [Render Postgres connection options](https://render.com/docs/postgresql-creating-connecting) · [Render certificate verification](https://render.com/tutorials/postgres-on-render/connection-strings) · [Render outbound IPs](https://render.com/docs/outbound-ip-addresses)
 
 Open a `psql` session to the dedicated database using the owner connection. The examples below assume the `public` schema and database name `vaultdrop`. Create a restricted login and set its password at the prompt.
 
@@ -142,6 +142,8 @@ Build the web service's `DATABASE_URL` using the same external hostname, the run
 ```text
 postgresql+psycopg://vaultdrop_runtime:ENCODED_PASSWORD@EXTERNAL_HOST:5432/vaultdrop?sslmode=verify-full&sslrootcert=system
 ```
+
+For production database URLs, VaultDrop resolves `sslrootcert=system` to the public CA bundle installed with `certifi`. This gives both the app and Alembic a trusted CA file even when psycopg cannot find the host's certificate store. Keep `sslmode=verify-full` so both the certificate and hostname are checked. For Neon, use the full hostname from the **Connect** dialog and keep `channel_binding=require`. If you use a private CA, set `sslrootcert` to the path of its CA file on the machine running VaultDrop or Alembic. [certifi CA bundle](https://pypi.org/project/certifi/) · [Neon TLS guide](https://neon.com/docs/connect/connect-securely)
 
 VaultDrop rejects an administrative runtime role at startup. On free Render, apply future migrations with the owner connection before pushing a release that needs them, and explicitly grant access to any new tables. Free web services skip pre-deploy commands. [Render deploy steps](https://render.com/docs/deploys)
 

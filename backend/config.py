@@ -8,6 +8,7 @@ from ipaddress import ip_network
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import certifi
 from dotenv import load_dotenv
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError
@@ -33,8 +34,12 @@ def load_database_url(variable: str = "DATABASE_URL") -> URL:
     if os.environ.get("APP_ENV") == "production":
         if variable != "DATABASE_URL" and not os.environ.get(variable):
             raise RuntimeError("Production migrations require a separate DATABASE_MIGRATION_URL.")
-        if not url.host or url.query.get("sslmode") != "verify-full" or not url.query.get("sslrootcert"):
+        root_cert = url.query.get("sslrootcert")
+        if not url.host or url.query.get("sslmode") != "verify-full" or not root_cert:
             raise RuntimeError("Production PostgreSQL requires sslmode=verify-full and sslrootcert.")
+        if root_cert == "system":
+            # Psycopg's bundled libpq can miss the host's OpenSSL trust store.
+            url = url.update_query_dict({"sslrootcert": certifi.where()})
     return url.set(drivername="postgresql+psycopg")
 
 
