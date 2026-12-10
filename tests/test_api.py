@@ -109,6 +109,7 @@ def test_upload_receives_parts_and_downloads_the_same_envelope(client, file_size
     assert response.content == b"".join(parts)
     assert response.headers["content-type"] == "application/octet-stream"
     assert response.headers["content-length"] == str(sum(map(len, parts)))
+    assert browser.get(f"/api/files/{file_id}/download").status_code == 404
 
     engine = create_engine(url)
     try:
@@ -122,6 +123,7 @@ def test_upload_receives_parts_and_downloads_the_same_envelope(client, file_size
             assert row.envelope_version == ENVELOPE_VERSION
             assert row.chunk_count == total_parts - 1
             assert row.size_bytes == len(response.content)
+            assert row.download_limit == 1
             assert row.created_at.tzinfo is not None
             token_hash = connection.execute(select(UploadSession.token_hash)).scalar_one()
             assert token_hash == sha256(auth["Authorization"].split()[-1].encode()).digest()
@@ -310,6 +312,7 @@ def test_policy_values_and_expiry_measured_from_completion(client):
     for options in (
         {"expiry_hours": 2}, {"expiry_hours": True}, {"download_limit": 0},
         {"download_limit": 101}, {"download_limit": 1.5}, {"download_limit": "1"},
+        {"download_limit": True}, {"download_limit": None},
     ):
         assert browser.post("/api/uploads", json={"file_size": 3, **options}).status_code == 400
 
@@ -317,6 +320,7 @@ def test_policy_values_and_expiry_measured_from_completion(client):
         file_id, _ = publish(browser, expiry_hours=hours)
         with app.state.sessions() as db:
             share = db.get(SharedFile, file_id)
+            assert share.download_limit == 100
             assert abs((share.expires_at - share.created_at).total_seconds() - hours * 3600) < 2
 
 

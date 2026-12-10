@@ -72,7 +72,7 @@ function updateViewOptions() {
   recipientSettings.hidden = !enabled;
   recipient.disabled = !enabled;
   recipient.required = enabled;
-  limitLabel.textContent = enabled ? "View limit" : "Download limit";
+  limitLabel.textContent = enabled ? "Views allowed" : "Downloads allowed";
   limitNote.textContent = enabled
     ? "Choose a limit of 1 to burn the link after its first view."
     : "Choose a limit of 1 to burn the link after its first download.";

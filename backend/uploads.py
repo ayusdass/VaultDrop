@@ -27,7 +27,7 @@ class CreateUpload(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     file_size: int
     expiry_hours: int = 24
-    download_limit: int = Field(100, ge=1, le=100)
+    download_limit: int = Field(1, ge=1, le=100)
     view_only: bool = False
     turnstile_token: str | None = Field(None, max_length=2048)
 
