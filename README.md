@@ -2,6 +2,12 @@
 
 VaultDrop is a zero-knowledge file-sharing app. The sender's browser cleans and encrypts the file. The recipient's browser decrypts it. FastAPI manages access, PostgreSQL stores link and access records, and object storage holds ciphertext.
 
+## Demo
+
+[Watch the 54-second walkthrough](docs/vaultdrop-demo.mp4). It shows VaultDrop removing sample metadata, sharing a file for one download, and blocking reuse of the link.
+
+![VaultDrop landing page and upload form](docs/images/vaultdrop-preview.png)
+
 ## Features
 
 - **Encrypted sharing.** Each file gets a random 256-bit AES-GCM key. The browser encrypts the contents, filename, MIME type, and any watermark label. Optional password protection wraps the file key with a key derived using PBKDF2-SHA256, a random salt, and 600,000 iterations.
