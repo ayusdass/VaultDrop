@@ -32,6 +32,26 @@ const challenge = document.querySelector("#upload-challenge");
 let challengeToken = "";
 let challengeChannel;
 
+const uploadGuide = document.querySelector("#upload-guide");
+const guideDismissedKey = "vaultdrop-upload-guide-dismissed";
+try {
+  uploadGuide.open = localStorage.getItem(guideDismissedKey) !== "1";
+} catch {
+  uploadGuide.open = true;
+}
+uploadGuide.addEventListener("toggle", () => {
+  if (uploadGuide.open) return;
+  try {
+    localStorage.setItem(guideDismissedKey, "1");
+  } catch {
+    // The guide still works when browser storage is unavailable.
+  }
+});
+document.querySelector("#dismiss-upload-guide").addEventListener("click", () => {
+  uploadGuide.open = false;
+  fileInput.focus();
+});
+
 if (challenge) {
   const openChallenge = document.querySelector("#open-challenge");
   const captchaStatus = document.querySelector("#captcha-status");

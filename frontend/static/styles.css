@@ -293,6 +293,29 @@ p { line-height: 1.55; }
 .upload-card h2 { margin-bottom: var(--space-5); font-size: 1.65rem; }
 form { display: grid; gap: var(--space-4); min-width: 0; }
 label { font-weight: 650; }
+.upload-guide {
+  padding-inline: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--inset);
+}
+.upload-guide summary {
+  min-height: 2.75rem;
+  padding-block: var(--space-3);
+  color: var(--accent);
+  font-weight: 700;
+  cursor: pointer;
+}
+.upload-guide ol {
+  margin: 0 0 var(--space-3);
+  padding-inline-start: var(--space-5);
+  color: var(--muted);
+  font-size: .875rem;
+  line-height: 1.55;
+}
+.upload-guide li + li { margin-top: var(--space-2); }
+.upload-guide button { margin-bottom: var(--space-3); }
+
 .file-picker {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

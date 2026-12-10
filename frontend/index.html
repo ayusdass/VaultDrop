@@ -52,6 +52,15 @@
               <label class="visually-hidden" for="file">Choose a file</label>
               <input id="file" type="file" required>
             </div>
+            <details id="upload-guide" class="upload-guide">
+              <summary>How to share a file</summary>
+              <ol>
+                <li><strong>Choose a file.</strong> Your browser encrypts it before uploading.</li>
+                <li><strong>Create your link.</strong> Complete <strong>Verify upload</strong> if prompted, then click <strong>Create link</strong>. By default, the link stops working after one download.</li>
+                <li><strong>Send the share link.</strong> Keep the separate manage link for yourself. It lets you see activity or revoke access.</li>
+              </ol>
+              <button id="dismiss-upload-guide" class="secondary" type="button">Got it</button>
+            </details>
             <section id="metadata-report" class="metadata-report" aria-label="Metadata check" hidden>
               <p id="metadata-status" role="status"></p>
               <ul id="metadata-removed" hidden></ul>
