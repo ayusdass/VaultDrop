@@ -410,6 +410,35 @@ progress { display: block; width: 100%; height: .85rem; margin-top: var(--space-
 .steps p, .privacy-card p { margin-top: var(--space-2); color: var(--muted); }
 
 .privacy-section { padding-bottom: clamp(2rem, 5vw, 4rem); }
+.site-footer { display: none; border-top: 1px solid var(--line); }
+
+/* Show external links only when the upload form is away from keys and passwords. */
+body:has(#upload-progress[hidden]):has(#share[hidden]):has(#password-settings[hidden]) .site-footer {
+  display: block;
+}
+
+.footer-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding-block: var(--space-3);
+}
+
+.footer-links a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  border-radius: .55rem;
+  color: var(--muted);
+}
+
+.footer-links a:hover { color: var(--accent); background: var(--inset); }
+.footer-icon { width: 2.75rem; }
+.footer-icon svg { width: 1.15rem; height: 1.15rem; }
+.footer-source { margin-inline-start: auto; padding-inline: var(--space-3); font-size: .875rem; text-underline-offset: .24em; }
+
 .privacy-card {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;

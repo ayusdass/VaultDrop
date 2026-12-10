@@ -643,6 +643,7 @@ def test_turnstile_requires_verified_action_and_hostname(client, monkeypatch):
     assert 'https://challenges.cloudflare.com' in challenge_page.headers["content-security-policy"]
     assert "frame-ancestors 'none'" in challenge_page.headers["content-security-policy"]
     assert challenge_page.headers["cross-origin-opener-policy"] == "same-origin"
+    assert "<footer" not in challenge_page.text
     assert "test-private-key" not in challenge_page.text
     assert browser.post("/api/uploads", json={"file_size": 2}).status_code == 403
 
@@ -706,6 +707,35 @@ def test_self_hosted_brand_assets_and_adaptive_favicon_policy(client):
     assert "default-src 'none'" in favicon.headers["content-security-policy"]
     font = browser.get("/static/fonts/space-grotesk-variable-2.0.0.woff2")
     assert font.status_code == 200 and font.headers["content-type"] == "font/woff2"
+
+
+def test_only_homepage_has_developer_links_and_opens_them_safely(client):
+    import re
+    from xml.etree import ElementTree
+
+    browser, _, _ = client
+    home = browser.get("/")
+    assert home.headers["referrer-policy"] == "no-referrer"
+    footer, = re.findall(r"<footer\b[^>]*>.*?</footer>", home.text, re.S)
+    markup = ElementTree.fromstring(footer)
+    links = markup.findall(".//a")
+    assert [(link.get("href"), link.get("aria-label")) for link in links] == [
+        ("https://github.com/ayusdass", "Ayus's GitHub profile"),
+        ("https://www.instagram.com/ayusdass?cnvx=MTE5Zzg5eGhremwxeQ==", "Ayus's Instagram profile"),
+        ("https://github.com/ayusdass/vaultdrop", "View source on GitHub"),
+    ]
+    for link in links:
+        assert link.get("target") == "_blank"
+        assert set(link.get("rel").split()) == {"noopener", "noreferrer"}
+    assert links[-1].text == "View source on GitHub"
+    assert len(markup.findall(".//svg")) == 2
+
+    file_id, _ = publish(browser)
+    for path, expected_status in ((f"/f/{file_id}", 200), (f"/manage/{file_id}", 200), ("/unavailable", 404)):
+        page = browser.get(path)
+        assert page.status_code == expected_status
+        assert "<footer" not in page.text
+        assert page.headers["referrer-policy"] == "no-referrer"
 
 
 def test_storage_reservation_is_released_when_abandoned_parts_are_deleted(client, monkeypatch):
