@@ -1,8 +1,8 @@
 import {EncryptedFileError, importShareKey, openEncryptedFile} from "./crypto.mjs";
 import {isPasswordLink} from "./password.mjs";
-import {VIEW_MAX_BYTES} from "./file-types.mjs";
+import {VIEW_MAX_BYTES, VIEW_TYPES} from "./file-types.mjs";
 import {ciphertextBody} from "./ciphertext-network.mjs";
-import {protectViewer, showViewer} from "./viewer.mjs";
+import {protectViewer, showPreview, showViewer} from "./viewer.mjs";
 
 const MEMORY_LIMIT = 32 * 1024 * 1024;
 const [, id] = window.location.pathname.match(/^\/f\/([0-9a-f]{32})$/) ?? [];
@@ -10,6 +10,8 @@ const decryptButton = document.querySelector("#decrypt");
 const decryptedFile = document.querySelector("#decrypted-file");
 const filename = document.querySelector("#file-name");
 const saveButton = document.querySelector("#save-file");
+const previewButton = document.querySelector("#preview-file");
+const previewNote = document.querySelector("#preview-note");
 const status = document.querySelector("#status");
 const viewer = document.querySelector("#view-panel");
 const unlockSettings = document.querySelector("#unlock-settings");
@@ -103,6 +105,8 @@ async function enableDownload() {
 
   const directSave = typeof window.showSaveFilePicker === "function";
   let metadata;
+  let fileSize;
+  let fileBlob;
   let objectUrl;
   const request = new AbortController();
   decryptButton.hidden = false;
@@ -115,6 +119,22 @@ async function enableDownload() {
     }
     if (!response.ok || !response.body) throw new Error("Could not download the encrypted file.");
     return openEncryptedFile(await ciphertextBody(response, id, section, request.signal), key);
+  }
+
+  async function bufferFile() {
+    const download = await fetchEncrypted("download");
+    if (!download) return null;
+    try {
+      if (download.size !== fileSize || download.metadata.viewOnly ||
+          download.metadata.mimeType !== metadata.mimeType || download.metadata.name !== metadata.name) {
+        throw new EncryptedFileError("The encrypted file details changed.");
+      }
+      const parts = [];
+      for await (const chunk of download.chunks) parts.push(new Blob([chunk]));
+      return new Blob(parts, {type: "application/octet-stream"});
+    } finally {
+      await download.discard();
+    }
   }
 
   decryptButton.addEventListener("click", async () => {
@@ -134,6 +154,7 @@ async function enableDownload() {
       const preview = await fetchEncrypted("metadata");
       if (!preview) return;
       metadata = preview.metadata;
+      fileSize = preview.size;
       await preview.discard();
 
       if (metadata.viewOnly) {
@@ -164,18 +185,12 @@ async function enableDownload() {
         }
 
         status.textContent = "Downloading and decrypting…";
-        const download = await fetchEncrypted("download");
-        if (!download) return;
-        if (download.metadata.viewOnly) {
-          await download.discard();
-          throw new EncryptedFileError("This file is view-only.");
-        }
-        const parts = [];
-        for await (const chunk of download.chunks) parts.push(new Blob([chunk]));
-        objectUrl = URL.createObjectURL(new Blob(parts, {type: "application/octet-stream"}));
+        fileBlob = await bufferFile();
+        if (!fileBlob) return;
       }
 
       filename.textContent = metadata.name;
+      previewButton.hidden = previewNote.hidden = fileSize > MEMORY_LIMIT || !VIEW_TYPES.has(metadata.mimeType);
       decryptButton.hidden = true;
       decryptedFile.hidden = false;
       status.textContent = directSave ? "Choose where to save the file." : "File decrypted and ready to save.";
@@ -189,9 +204,34 @@ async function enableDownload() {
     }
   });
 
+  previewButton.addEventListener("click", async () => {
+    previewButton.disabled = saveButton.disabled = true;
+    status.textContent = "Decrypting the file for preview…";
+    try {
+      fileBlob ??= await bufferFile();
+      if (!fileBlob) return;
+      await showPreview(viewer, fileBlob, metadata);
+      viewer.hidden = false;
+      status.textContent = "File decrypted and ready to save.";
+    } catch (error) {
+      status.textContent = fileBlob
+        ? "This file could not be previewed. You can still save it."
+        : (error instanceof EncryptedFileError
+          ? "Could not verify the encrypted file. No file was saved."
+          : "Could not load the preview. Try again.");
+    } finally {
+      previewButton.disabled = saveButton.disabled = false;
+      if (fileBlob) {
+        previewButton.hidden = previewNote.hidden = true;
+        saveButton.focus();
+      }
+    }
+  });
+
   saveButton.addEventListener("click", async () => {
     if (!metadata || metadata.viewOnly) return;
-    if (!directSave) {
+    if (fileBlob) {
+      objectUrl ??= URL.createObjectURL(fileBlob);
       const link = document.createElement("a");
       link.href = objectUrl;
       link.download = metadata.name;
@@ -199,7 +239,7 @@ async function enableDownload() {
       return;
     }
 
-    saveButton.disabled = true;
+    previewButton.disabled = saveButton.disabled = true;
     let handle;
     try {
       handle = await window.showSaveFilePicker({suggestedName: suggestedFilename(metadata.name)});
@@ -207,7 +247,7 @@ async function enableDownload() {
       status.textContent = error.name === "AbortError"
         ? "Save canceled. Choose a location to try again."
         : "Could not open the save dialog. Choose a location to try again.";
-      saveButton.disabled = false;
+      previewButton.disabled = saveButton.disabled = false;
       return;
     }
 
@@ -221,6 +261,7 @@ async function enableDownload() {
       }
       await saveToDisk(handle, download);
       saveButton.hidden = true;
+      previewButton.hidden = previewNote.hidden = true;
       status.textContent = "File saved.";
     } catch (error) {
       decryptedFile.hidden = true;
@@ -229,7 +270,7 @@ async function enableDownload() {
         ? "Download failed verification. The file was incomplete or changed. The partial save was discarded."
         : "The file could not be saved. Try downloading again.";
     } finally {
-      saveButton.disabled = false;
+      previewButton.disabled = saveButton.disabled = false;
     }
   });
 

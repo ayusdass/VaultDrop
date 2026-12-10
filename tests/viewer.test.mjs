@@ -3,6 +3,7 @@ import {File} from "node:buffer";
 import {test} from "node:test";
 import {importShareKey, openEncryptedFile, prepareUpload} from "../frontend/static/crypto.mjs";
 import {detectViewType, normalizeRecipient} from "../frontend/static/file-types.mjs";
+import {showPreview} from "../frontend/static/viewer.mjs";
 import {drawWatermark, viewerShortcut, watermarkDate} from "../frontend/static/watermark.mjs";
 import {JPEG, WEBP} from "./metadata-fixtures.mjs";
 
@@ -35,6 +36,16 @@ test("view-only rejects unsupported files, blank labels, and unsafe label contro
   assert.equal(await detectViewType(text), null);
   assert.equal(await detectViewType(new File([JPEG], "wrong.txt", {type: "text/plain"})), "image/jpeg");
   assert.equal(await detectViewType(new File(["<svg/>"], "vector.svg", {type: "image/svg+xml"})), null);
+});
+
+test("download previews reject active markup, mismatched formats and view-only files", async () => {
+  const markup = new Blob(["<svg/>"]);
+  await assert.rejects(showPreview(null, markup, {mimeType: "image/svg+xml"}), /cannot be previewed/);
+  await assert.rejects(showPreview(null, markup, {mimeType: "image/jpeg"}), /cannot be previewed/);
+  await assert.rejects(
+    showPreview(null, new Blob([JPEG]), {mimeType: "image/jpeg", viewOnly: true}),
+    /cannot be previewed/,
+  );
 });
 
 test("draws repeated translucent diagonal marks with a UTC date", () => {

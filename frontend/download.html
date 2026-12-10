@@ -32,7 +32,11 @@
       <button id="decrypt" type="button" hidden>Decrypt file</button>
       <section id="decrypted-file" aria-label="Decrypted file" hidden>
         <p><strong id="file-name"></strong></p>
-        <button id="save-file" type="button">Save file</button>
+        <div class="link-row">
+          <button id="preview-file" class="secondary" type="button" aria-describedby="preview-note" hidden>Preview file</button>
+          <button id="save-file" type="button">Save file</button>
+        </div>
+        <p id="preview-note" class="option-note" hidden>Preview and save use the same download. Keep this tab open to save the file.</p>
       </section>
       <p id="status" class="status" role="status"></p>
       <noscript>Enable JavaScript to decrypt and save this file.</noscript>

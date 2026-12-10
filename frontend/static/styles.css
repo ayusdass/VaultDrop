@@ -457,6 +457,7 @@ body:has(#upload-progress[hidden]):has(#share[hidden]):has(#password-settings[hi
 .notice { margin-bottom: var(--space-6); color: var(--muted); font-size: 1.075rem; }
 #file-name, #watermark-label, .view-panel > p:first-child { overflow-wrap: anywhere; }
 #decrypted-file button { margin-top: var(--space-3); }
+#preview-note { margin-top: var(--space-2); }
 .wide-viewer .panel:has(#decrypt[hidden]):has(#status:empty) { display: none; }
 .view-panel {
   margin-top: var(--space-6);
@@ -507,5 +508,5 @@ th { background: var(--inset); }
 }
 
 @media print {
-  .view-panel { display: none !important; }
+  .wide-viewer .view-panel { display: none !important; }
 }

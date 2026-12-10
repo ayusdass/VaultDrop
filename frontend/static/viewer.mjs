@@ -41,11 +41,6 @@ async function consumeView(download) {
   return image;
 }
 
-function paintWatermark(canvas, recipientLabel, date) {
-  drawWatermark(canvas.getContext("2d"), canvas.width, canvas.height, recipientLabel, date);
-  canvas.hidden = false;
-}
-
 async function renderImage(canvas, blob, recipientLabel, date) {
   const bitmap = await createImageBitmap(blob);
   try {
@@ -58,8 +53,9 @@ async function renderImage(canvas, blob, recipientLabel, date) {
     context.fillStyle = "#fff";
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(bitmap, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
-    canvas.setAttribute("aria-label", "Watermarked image");
-    paintWatermark(canvas, recipientLabel, date);
+    if (recipientLabel) drawWatermark(context, canvas.width, canvas.height, recipientLabel, date);
+    canvas.setAttribute("aria-label", recipientLabel ? "Watermarked image" : "Decrypted image preview");
+    canvas.hidden = false;
   } finally {
     bitmap.close();
   }
@@ -108,12 +104,15 @@ async function renderPdf(panel, canvas, bytes, recipientLabel, date) {
         surface.width = Math.max(1, Math.ceil(viewport.width));
         surface.height = Math.max(1, Math.ceil(viewport.height));
         await page.render({canvas: surface, viewport}).promise;
-        drawWatermark(surface.getContext("2d"), surface.width, surface.height, recipientLabel, date);
+        if (recipientLabel) {
+          drawWatermark(surface.getContext("2d"), surface.width, surface.height, recipientLabel, date);
+        }
         canvas.width = surface.width;
         canvas.height = surface.height;
         canvas.getContext("2d").drawImage(surface, 0, 0);
         surface.width = surface.height = 0;
-        canvas.setAttribute("aria-label", `Watermarked PDF page ${number} of ${pdf.numPages}`);
+        const description = recipientLabel ? "Watermarked PDF" : "Decrypted PDF preview";
+        canvas.setAttribute("aria-label", `${description} page ${number} of ${pdf.numPages}`);
         canvas.hidden = false;
       } finally {
         page.cleanup();
@@ -159,4 +158,17 @@ export async function showViewer(panel, download) {
   } finally {
     await download.discard();
   }
+}
+
+export async function showPreview(panel, blob, {mimeType, viewOnly}) {
+  if (viewOnly || blob.size > VIEW_MAX_BYTES || !VIEW_TYPES.has(mimeType) ||
+      await detectViewType(blob) !== mimeType) {
+    throw new Error("This file cannot be previewed.");
+  }
+  const canvas = panel.querySelector("#view-canvas");
+  if (mimeType === PDF_TYPE) await renderPdf(panel, canvas, new Uint8Array(await blob.arrayBuffer()));
+  else await renderImage(canvas, blob.slice(0, blob.size, mimeType));
+  panel.setAttribute("aria-label", "Decrypted file preview");
+  panel.querySelector("#view-filename").textContent = "File preview";
+  panel.querySelector("#watermark-label").hidden = true;
 }
