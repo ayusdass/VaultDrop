@@ -143,6 +143,12 @@ app.mount("/static", IntegrityStaticFiles(directory=FRONTEND / "static"), name="
 
 def content_policy(request: Request) -> str:
     settings = request.app.state.settings
+    if request.url.path == "/static/brand/favicon.svg":
+        # Authorize only the adaptive favicon's embedded color-scheme rule.
+        return (
+            "default-src 'none'; frame-ancestors 'none'; "
+            "style-src 'sha256-lUxr4uSQhgMY3FwDTc0WRaDSOCJ46mqiTpLahYX0MM4='"
+        )
     if request.url.path == "/challenge" and settings.turnstile_site_key:
         provider = "https://challenges.cloudflare.com"
         return (
@@ -155,7 +161,7 @@ def content_policy(request: Request) -> str:
     connection = "'self'" + (f" {provider}" if provider else "")
     return (
         f"default-src 'none'; script-src 'self' '{MAP_CSP}'; style-src 'self'; connect-src {connection}; "
-        f"worker-src 'self'; font-src 'self'; form-action 'self'; "
+        f"worker-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; "
         "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
     )
 

@@ -4,15 +4,26 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Link unavailable · VaultDrop</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon.png">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/static/brand/favicon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/brand/apple-touch-icon.png">
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header">
-    <a class="wordmark" href="/">VaultDrop</a>
+    <div class="site-shell header-inner">
+      <a class="wordmark" href="/">
+        <img src="/static/brand/vaultdrop-icon.svg" alt="" width="32" height="32">
+        <span><span class="wordmark-vault">Vault</span><span class="wordmark-drop">Drop</span></span>
+      </a>
+    </div>
   </header>
-  <main>
+  <main id="main" class="scene" tabindex="-1">
+    <span class="icon-tile scene-icon glyph glyph-lock" aria-hidden="true"></span>
     <h1>This link is no longer available</h1>
-    <a href="/">Back to VaultDrop</a>
+    <p class="notice">Ask the sender for a new link if you still need the file.</p>
+    <a class="button" href="/">Back to VaultDrop</a>
   </main>
 </body>
 </html>

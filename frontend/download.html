@@ -4,18 +4,28 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Open a file · VaultDrop</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon.png">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/static/brand/favicon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/brand/apple-touch-icon.png">
   <link rel="stylesheet" href="/static/styles.css">
   <script type="module" src="/static/download.js"></script>
 </head>
 <body>
+  <a class="skip-link" href="#file-page">Skip to content</a>
   <header class="site-header">
-    <a class="wordmark" href="/">VaultDrop</a>
+    <div class="site-shell header-inner">
+      <a class="wordmark" href="/">
+        <img src="/static/brand/vaultdrop-icon.svg" alt="" width="32" height="32">
+        <span><span class="wordmark-vault">Vault</span><span class="wordmark-drop">Drop</span></span>
+      </a>
+    </div>
   </header>
-  <main id="file-page">
+  <main id="file-page" class="scene" tabindex="-1">
+    <span class="icon-tile scene-icon glyph glyph-lock" aria-hidden="true"></span>
     <h1 id="file-heading">Open a file</h1>
     <p id="file-notice" class="notice">Your browser uses the key in your share link to decrypt the file.</p>
-    <section class="panel" aria-label="File download">
-      <div id="unlock-settings" hidden>
+    <section class="panel download-panel" aria-label="File download">
+      <div id="unlock-settings" class="option-fields" hidden>
         <label for="unlock-password">Share password</label>
         <input id="unlock-password" type="password" maxlength="256" autocomplete="current-password">
       </div>

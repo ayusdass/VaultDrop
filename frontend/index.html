@@ -3,79 +3,161 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>VaultDrop</title>
+  <title>VaultDrop · Private file sharing</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon.png">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/static/brand/favicon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/brand/apple-touch-icon.png">
   <link rel="stylesheet" href="/static/styles.css">
   <script type="module" src="/static/upload.js"></script>
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header">
-    <a class="wordmark" href="/">VaultDrop</a>
+    <div class="site-shell header-inner">
+      <a class="wordmark" href="/">
+        <img src="/static/brand/vaultdrop-icon.svg" alt="" width="32" height="32">
+        <span><span class="wordmark-vault">Vault</span><span class="wordmark-drop">Drop</span></span>
+      </a>
+      <nav aria-label="Main navigation">
+        <a href="#how-it-works">How it works</a>
+        <a href="#privacy">Privacy</a>
+      </nav>
+    </div>
   </header>
-  <main>
-    <h1>Share a file</h1>
-    <p class="notice">Your browser checks metadata, then encrypts the file before upload.</p>
-    <section class="panel" aria-label="File upload">
-      <form id="upload-form">
-        <label for="file">Choose a file</label>
-        <input id="file" type="file" required>
-        <section id="metadata-report" class="metadata-report" aria-label="Metadata check" hidden>
-          <p id="metadata-status" role="status"></p>
-          <ul id="metadata-removed" hidden></ul>
-          <p id="metadata-note" hidden></p>
+  <main id="main" tabindex="-1">
+    <section class="landing-hero" aria-labelledby="hero-title">
+      <div class="site-shell hero-layout">
+        <div class="hero-intro">
+          <h1 id="hero-title">Share files that <span>even we can't read</span></h1>
+          <p>Your browser encrypts your file before upload.</p>
+          <div class="hero-art" aria-hidden="true">
+            <span class="art-orbit art-orbit-inner"></span>
+            <span class="art-orbit art-orbit-outer"></span>
+            <span class="art-spark art-spark-first"></span>
+            <span class="art-spark art-spark-last"></span>
+            <span class="art-card art-card-back"></span>
+            <span class="art-card art-card-front">
+              <span class="art-corner"></span>
+              <span class="art-seal glyph glyph-lock"></span>
+              <span class="art-lines"></span>
+            </span>
+          </div>
+        </div>
+
+        <section class="panel upload-card" id="upload" aria-labelledby="upload-title">
+          <h2 id="upload-title">Share a file</h2>
+          <form id="upload-form">
+            <div class="file-picker">
+              <span class="icon-tile glyph glyph-upload" aria-hidden="true"></span>
+              <label class="visually-hidden" for="file">Choose a file</label>
+              <input id="file" type="file" required>
+            </div>
+            <section id="metadata-report" class="metadata-report" aria-label="Metadata check" hidden>
+              <p id="metadata-status" role="status"></p>
+              <ul id="metadata-removed" hidden></ul>
+              <p id="metadata-note" hidden></p>
+            </section>
+            <div class="share-options">
+              <label for="expiry">Link expires
+                <select id="expiry">
+                  <option value="1">In 1 hour</option>
+                  <option value="24" selected>In 1 day</option>
+                  <option value="168">In 7 days</option>
+                </select>
+              </label>
+              <label for="limit"><span id="limit-label">Download limit</span>
+                <input id="limit" type="number" value="100" min="1" max="100" step="1" required aria-describedby="limit-note">
+              </label>
+            </div>
+            <p id="limit-note" class="option-note">Choose a limit of 1 to burn the link after its first download.</p>
+            <div class="option-group">
+              <div class="view-settings">
+                <label class="check-label"><input id="view-only" type="checkbox" disabled> View-only</label>
+                <p id="view-eligibility" class="option-note" role="status" hidden></p>
+                <div id="recipient-settings" class="option-fields" hidden>
+                  <label for="recipient-label">Recipient name or email</label>
+                  <input id="recipient-label" type="text" maxlength="80" autocomplete="off" dir="auto" disabled>
+                  <p class="option-note">VaultDrop adds this label and the date to the file view. Watermarks help trace leaks. Recipients can still take screenshots.</p>
+                </div>
+              </div>
+              <div class="view-settings">
+                <label class="check-label"><input id="password-toggle" type="checkbox"> Require a password</label>
+                <div id="password-settings" class="option-fields" hidden>
+                  <label for="share-password">Share password</label>
+                  <input id="share-password" type="password" maxlength="256" autocomplete="new-password" disabled>
+                  <p class="option-note">Send the password separately from the share link.</p>
+                </div>
+              </div>
+            </div>
+            <!--challenge-->
+            <button id="upload-button" type="submit" disabled>Create link</button>
+          </form>
+
+          <div id="upload-progress" class="upload-progress" hidden>
+            <div class="progress-heading">
+              <label for="progress-bar">Upload progress</label>
+              <p id="progress-detail"></p>
+            </div>
+            <progress id="progress-bar" max="100" value="0" aria-describedby="progress-detail"></progress>
+          </div>
+          <p id="status" class="status" role="status"></p>
+
+          <section id="share" class="result" aria-labelledby="share-title" hidden>
+            <div class="result-item">
+              <h3 id="share-title">Your share link</h3>
+              <div class="link-row">
+                <a id="share-link"></a>
+                <button id="copy-button" class="secondary" type="button">Copy link</button>
+              </div>
+              <p id="share-note" class="share-note">Anyone with the full link can decrypt the file.</p>
+            </div>
+            <div class="result-item">
+              <h3>Your private manage link</h3>
+              <div class="link-row">
+                <a id="manage-link"></a>
+                <button id="copy-manage" class="secondary" type="button">Copy manage link</button>
+              </div>
+              <p class="share-note">Save this link now. It gives access to the activity log and revoke control.</p>
+            </div>
+          </section>
+          <noscript>Enable JavaScript to encrypt and share a file.</noscript>
         </section>
-        <div class="share-options">
-          <label for="expiry">Link expires
-            <select id="expiry">
-              <option value="1">In 1 hour</option>
-              <option value="24" selected>In 1 day</option>
-              <option value="168">In 7 days</option>
-            </select>
-          </label>
-          <label for="limit"><span id="limit-label">Download limit</span>
-            <input id="limit" type="number" value="100" min="1" max="100" step="1" required>
-          </label>
-        </div>
-        <p id="limit-note" class="option-note">Choose a limit of 1 to burn the link after its first download.</p>
-        <div class="view-settings">
-          <label class="check-label"><input id="view-only" type="checkbox" disabled> View-only</label>
-          <p id="view-eligibility" class="option-note" role="status" hidden></p>
-          <div id="recipient-settings" hidden>
-            <label for="recipient-label">Recipient name or email</label>
-            <input id="recipient-label" type="text" maxlength="80" autocomplete="off" dir="auto" disabled>
-            <p class="option-note">VaultDrop adds this label and the date to the file view. Watermarks help trace leaks. Recipients can still take screenshots.</p>
-          </div>
-        </div>
-        <div class="view-settings">
-          <label class="check-label"><input id="password-toggle" type="checkbox"> Require a password</label>
-          <div id="password-settings" hidden>
-            <label for="share-password">Share password</label>
-            <input id="share-password" type="password" maxlength="256" autocomplete="new-password" disabled>
-            <p class="option-note">Send the password separately from the share link.</p>
-          </div>
-        </div>
-        <!--challenge-->
-        <button id="upload-button" type="submit" disabled>Create link</button>
-      </form>
-      <div id="upload-progress" class="upload-progress" hidden>
-        <label for="progress-bar">Upload progress</label>
-        <progress id="progress-bar" max="100" value="0"></progress>
-        <p id="progress-detail"></p>
       </div>
-      <section id="share" class="result" aria-labelledby="share-title" hidden>
-        <h2 id="share-title">Your share link</h2>
-        <div class="link-row">
-          <a id="share-link"></a>
-          <button id="copy-button" class="secondary" type="button">Copy link</button>
+    </section>
+
+    <section class="site-shell content-section" id="how-it-works" aria-labelledby="steps-title">
+      <h2 id="steps-title">How it works</h2>
+      <ol class="steps" role="list">
+        <li>
+          <span class="icon-tile glyph glyph-file" aria-hidden="true"></span>
+          <h3>Choose a file</h3>
+          <p>Review the metadata check and set when your link expires.</p>
+        </li>
+        <li>
+          <span class="icon-tile glyph glyph-lock" aria-hidden="true"></span>
+          <h3>Create a link</h3>
+          <p>Your browser encrypts the file and puts the key in the share link.</p>
+        </li>
+        <li>
+          <span class="icon-tile glyph glyph-link" aria-hidden="true"></span>
+          <h3>Send the link</h3>
+          <p>The recipient opens it to decrypt the file in their browser.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section class="site-shell content-section privacy-section" id="privacy" aria-labelledby="privacy-title">
+      <div class="privacy-card">
+        <h2 id="privacy-title">What VaultDrop can see</h2>
+        <div>
+          <h3>On the server</h3>
+          <p>Encrypted data, file size, sharing settings, and limited access records.</p>
         </div>
-        <p id="share-note" class="share-note">Anyone with the full link can decrypt the file.</p>
-        <h2 class="manage-heading">Your private manage link</h2>
-        <div class="link-row">
-          <a id="manage-link"></a>
-          <button id="copy-manage" class="secondary" type="button">Copy manage link</button>
+        <div>
+          <h3>Kept private</h3>
+          <p>The server never sees file contents, filenames, or encryption keys.</p>
         </div>
-        <p class="share-note">Save this link now. It gives access to the activity log and revoke control.</p>
-      </section>
-      <p id="status" class="status" role="status"></p>
+      </div>
     </section>
   </main>
 </body>

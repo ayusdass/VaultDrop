@@ -684,6 +684,30 @@ def test_integrity_hashes_guard_html_and_script_reads(client, monkeypatch):
     assert browser.get("/static/upload.js").status_code == 503
 
 
+def test_self_hosted_brand_assets_and_adaptive_favicon_policy(client):
+    from xml.etree import ElementTree
+
+    from backend.integrity import sri
+
+    browser, _, _ = client
+    home = browser.get("/")
+    assert "img-src 'self'" in home.headers["content-security-policy"]
+    assert "font-src 'self'" in home.headers["content-security-policy"]
+    for name in ("vaultdrop-icon.svg", "favicon.svg", "favicon.png", "apple-touch-icon.png"):
+        path = f"/static/brand/{name}"
+        assert path in home.text
+        asset = browser.get(path)
+        assert asset.status_code == 200
+        assert asset.headers["content-type"] == ("image/svg+xml" if name.endswith(".svg") else "image/png")
+
+    favicon = browser.get("/static/brand/favicon.svg")
+    style = ElementTree.fromstring(favicon.content).find("{http://www.w3.org/2000/svg}style")
+    assert f"style-src '{sri(style.text.encode(), 'sha256')}'" in favicon.headers["content-security-policy"]
+    assert "default-src 'none'" in favicon.headers["content-security-policy"]
+    font = browser.get("/static/fonts/space-grotesk-variable-2.0.0.woff2")
+    assert font.status_code == 200 and font.headers["content-type"] == "font/woff2"
+
+
 def test_storage_reservation_is_released_when_abandoned_parts_are_deleted(client, monkeypatch):
     from dataclasses import replace
 

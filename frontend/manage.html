@@ -4,24 +4,37 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Manage a share · VaultDrop</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon.png">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/static/brand/favicon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/brand/apple-touch-icon.png">
   <link rel="stylesheet" href="/static/styles.css">
   <script type="module" src="/static/manage.js"></script>
 </head>
 <body>
-  <header class="site-header"><a class="wordmark" href="/">VaultDrop</a></header>
-  <main>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="site-shell header-inner">
+      <a class="wordmark" href="/">
+        <img src="/static/brand/vaultdrop-icon.svg" alt="" width="32" height="32">
+        <span><span class="wordmark-vault">Vault</span><span class="wordmark-drop">Drop</span></span>
+      </a>
+    </div>
+  </header>
+  <main id="main" class="scene" tabindex="-1">
+    <span class="icon-tile scene-icon glyph glyph-lock" aria-hidden="true"></span>
     <h1>Manage a share</h1>
+    <p class="notice">Review access activity or turn off the share link.</p>
     <section class="panel" aria-label="Share controls and access log">
       <p id="status" class="status" role="status">Opening manage link…</p>
       <div id="controls" hidden>
         <p id="share-state"></p>
         <div class="link-row">
-          <button id="revoke" type="button" hidden>Revoke link</button>
+          <button id="revoke" class="danger" type="button" hidden>Revoke link</button>
           <button id="refresh" class="secondary" type="button">Refresh log</button>
         </div>
         <h2 class="manage-heading">Access log</h2>
         <p id="empty-log" hidden>No access recorded yet.</p>
-        <div id="access-log" class="table-scroll" hidden>
+        <div id="access-log" class="table-scroll" role="region" aria-label="Access log table" tabindex="0" hidden>
           <table>
             <thead>
               <tr><th scope="col">Time</th><th scope="col">Action</th><th scope="col">Country</th><th scope="col">Browser</th><th scope="col">Device</th></tr>
