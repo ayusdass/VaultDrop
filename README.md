@@ -79,18 +79,7 @@ In the Cloudflare dashboard, open **Turnstile → Add widget**. Give the widget 
 
 1. Open **R2 Object Storage → Create bucket**. Use a dedicated bucket on the default S3 endpoint. Keep the public development URL disabled and leave public custom domains unset. [Create an R2 bucket](https://developers.cloudflare.com/r2/buckets/create-buckets/) · [R2 public access settings](https://developers.cloudflare.com/r2/buckets/public-buckets/)
 2. In the R2 overview, open **API Tokens → Manage**. Create an account API token with **Object Read & Write**, scoped to the VaultDrop bucket. Save the account ID, bucket name, access key ID, and secret access key as `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY`. [R2 credentials and permissions](https://developers.cloudflare.com/r2/api/tokens/)
-3. In the bucket's **Settings → CORS Policy**, add this rule using your exact `APP_ORIGIN`. The app uploads objects server-side. Browser downloads use presigned GET URLs. [R2 CORS for presigned URLs](https://developers.cloudflare.com/r2/buckets/cors/)
-
-```json
-[
-  {
-    "AllowedOrigins": ["https://vaultdrop-example.onrender.com"],
-    "AllowedMethods": ["GET"],
-    "AllowedHeaders": ["Range"],
-    "ExposeHeaders": ["Content-Range"]
-  }
-]
-```
+3. Once you have the Render app URL, [add the bucket's browser download policy](#3-allow-browser-downloads-from-r2).
 
 ## Optional country lookup with GeoLite2
 
@@ -151,10 +140,50 @@ VaultDrop rejects an administrative runtime role at startup. On free Render, app
 
 1. Put the contents of this project directory at the root of your GitHub repository, then push the code. Check that GitHub Actions finishes successfully.
 2. In Render, choose **New → Blueprint** and connect that repository. Enter the real service origin, runtime `DATABASE_URL`, R2 credentials, and Turnstile keys when prompted. Generate `SECURITY_HMAC_KEY` with `openssl rand -hex 32`. Keep the scope of the R2 keys to the dedicated bucket.
-3. Set `APP_ORIGIN` to the actual assigned HTTPS URL. Match it in R2 CORS and use its hostname for the Turnstile widget. Enable the optional GeoLite2 environment variables if you want country lookup.
-4. Start the service and verify `/health`. Upload and save a test file, revoke another test link, and check the manage log. In DevTools the recipient should fetch ciphertext from the R2 S3 API endpoint. The request to VaultDrop should contain only the URL path before `#`. [Deploy a Render Blueprint](https://render.com/docs/infrastructure-as-code)
+3. Copy the public HTTPS URL from your Render service. In **Render → VaultDrop → Environment**, set `APP_ORIGIN` to that exact URL with no trailing slash, for example `https://vaultdrop-example.onrender.com`. In **Cloudflare → Turnstile → your widget's settings**, add the hostname from that same URL under **Hostname Management**, for example `vaultdrop-example.onrender.com`. Enter just the hostname in Turnstile, without `https://` or a path. If the URL changes, update both settings and the R2 allowed origin. [Deploy a Render Blueprint](https://render.com/docs/infrastructure-as-code) · [Turnstile hostname management](https://developers.cloudflare.com/turnstile/additional-configuration/hostname-management/)
+4. Set the optional GeoLite2 environment variables if you want country lookup.
+
+### 3. Allow browser downloads from R2
+
+1. In the Cloudflare dashboard, open **R2 Object Storage** and select the bucket named in `R2_BUCKET`.
+2. Go to **Settings → CORS Policy**. Click **Add CORS policy**, or edit the existing policy, and open the **JSON** tab.
+3. Paste the rule below. Replace the example with your real Render app URL, including `https://` and leaving off the trailing slash. This value must match `APP_ORIGIN`. Click **Save**. Your bucket stays private, and VaultDrop issues short-lived presigned URLs for browser downloads. [Cloudflare R2 CORS guide](https://developers.cloudflare.com/r2/buckets/cors/)
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://vaultdrop-example.onrender.com"],
+    "AllowedMethods": ["GET", "HEAD"],
+    "AllowedHeaders": ["Range"],
+    "ExposeHeaders": ["Content-Length", "Content-Range", "ETag"]
+  }
+]
+```
+
+### 4. Verify the deployment
+
+Open `/health` on the Render app and check for `{"status":"ok"}`. Upload and save a test file, revoke another test link, and check the manage log. In your browser's Network tab, the recipient should fetch ciphertext from the R2 S3 API endpoint. The request to VaultDrop should contain only the URL path before `#`.
+
+### Upload and storage limits
+
+To change a limit, open **Render → VaultDrop → Environment**, add or edit the named variable, and choose **Save and deploy**. Enter plain positive integers. Sizes use decimal bytes. [Render environment settings](https://render.com/docs/configure-environment-variables)
+
+| Limit | Default | Environment variable |
+| --- | --- | --- |
+| Total storage across VaultDrop | 8 GB (`8000000000` bytes) | `STORAGE_CAP_BYTES` |
+| New upload sessions per IP per day | `12` | `DAILY_UPLOAD_COUNT` |
+| Total upload size per IP per day | 1 GB (`1000000000` bytes) | `DAILY_UPLOAD_BYTES` |
+| Maximum size of one file | 500 MB (`500000000` bytes) | `MAX_FILE_BYTES` |
+
+The storage cap counts stored ciphertext plus space reserved for uploads in progress. The per-IP quotas reset at midnight UTC. Either daily limit can stop a new upload, and the byte quota includes encryption overhead. Upload requests also have fixed per-minute limits of 16 session starts and 360 requests to upload-session routes.
 
 Render forwards visitor addresses in `X-Forwarded-For`. For per-visitor quotas and country lookup, set `TRUSTED_PROXY_CIDRS` to verified ingress proxy ranges for your deployment, including the trusted hops closest to the app. VaultDrop processes the forwarded chain only when the immediate peer is trusted. With no trusted proxy configured, the app uses the socket peer, so visitors behind the same proxy can share limits and country can be **Unknown**. [How Render forwards visitor IPs](https://render.com/articles/how-render-handles-ddos-attacks)
+
+## Troubleshooting
+
+- **Download blocked with “No Access-Control-Allow-Origin header.”** Check [the R2 CORS policy](#3-allow-browser-downloads-from-r2) on the bucket in `R2_BUCKET`. The allowed origin must be the exact HTTPS URL you opened, with no trailing slash. Save the policy, then retry from the share page while the link is still available. R2 can also omit CORS headers when a presigned URL has expired. [Cloudflare R2 CORS guide](https://developers.cloudflare.com/r2/buckets/cors/)
+- **Slow first load on Render Free.** After 15 minutes without incoming traffic, Render spins the web service down. The next request wakes it up, which can take about a minute. If the app still fails to load, check the service logs in Render. [Render free-tier behavior](https://render.com/docs/free#spinning-down-on-idle)
+- **Neon startup fails with “certificate verify failed.”** In Render, check that `DATABASE_URL` uses the full hostname from Neon's **Connect** dialog and includes `sslmode=verify-full&sslrootcert=system&channel_binding=require`. Check that the latest build installs `requirements.txt`. VaultDrop uses the bundled `certifi` CA file to verify Neon's certificate and hostname. [Neon TLS guide](https://neon.com/docs/connect/connect-securely)
 
 ## Run the checks
 
