@@ -4,11 +4,37 @@ import {detectSanitizableType, PDF_TYPE} from "./file-types.mjs";
 const SUPPORTED_NAMES = /\.(jpe?g|png|webp|pdf)$/i;
 const SUPPORTED_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp", "application/pdf"]);
 
+// Reuse an idle worker so a batch does not fetch the PDF scripts once per file.
+// Never share handlers across concurrent jobs or reuse an interrupted worker.
+let idleWorker;
+
+function pdfWorker() {
+  return new Worker(new URL("./pdf-metadata-worker.mjs", import.meta.url), {type: "module"});
+}
+
+// Load the same parser assets regardless of the selected file types.
+export function preloadCleaner() {
+  if (idleWorker) return;
+  try {
+    const worker = pdfWorker();
+    idleWorker = worker;
+    worker.onerror = () => {
+      if (idleWorker === worker) idleWorker = undefined;
+      worker.terminate();
+    };
+  } catch {
+    // An unavailable worker will block PDF cleanup without affecting other files.
+  }
+}
+
 function inPdfWorker(file, signal) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL("./pdf-metadata-worker.mjs", import.meta.url), {type: "module"});
-    function stop() {
-      worker.terminate();
+    const worker = idleWorker ?? pdfWorker();
+    idleWorker = undefined;
+    function stop(reuse = false) {
+      worker.onmessage = worker.onerror = null;
+      if (reuse && !idleWorker) idleWorker = worker;
+      else worker.terminate();
       signal?.removeEventListener("abort", onAbort);
     }
     function onAbort() {
@@ -21,7 +47,7 @@ function inPdfWorker(file, signal) {
     }
     signal?.addEventListener("abort", onAbort, {once: true});
     worker.onmessage = ({data}) => {
-      stop();
+      stop(true);
       if (data.error) reject(new Error(data.error));
       else resolve(data);
     };

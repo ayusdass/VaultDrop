@@ -1,6 +1,7 @@
 import {uploadFile} from "./upload-transfer.mjs";
-import {sanitizeFile} from "./metadata.mjs";
-import {detectViewType, normalizeRecipient, VIEW_MAX_BYTES} from "./file-types.mjs";
+import {thumbnail} from "./bundle.mjs";
+import {preloadCleaner, sanitizeFile} from "./metadata.mjs";
+import {detectViewType, MAX_FILES, normalizeRecipient, VIEW_MAX_BYTES} from "./file-types.mjs";
 
 const form = document.querySelector("#upload-form");
 const fileInput = document.querySelector("#file");
@@ -16,8 +17,7 @@ const progressBar = document.querySelector("#progress-bar");
 const progressDetail = document.querySelector("#progress-detail");
 const report = document.querySelector("#metadata-report");
 const reportStatus = document.querySelector("#metadata-status");
-const reportList = document.querySelector("#metadata-removed");
-const reportNote = document.querySelector("#metadata-note");
+const reportList = document.querySelector("#file-list");
 const viewOnlyToggle = document.querySelector("#view-only");
 const viewEligibility = document.querySelector("#view-eligibility");
 const recipientSettings = document.querySelector("#recipient-settings");
@@ -92,6 +92,11 @@ function updateViewOptions() {
   recipientSettings.hidden = !enabled;
   recipient.disabled = !enabled;
   recipient.required = enabled;
+  if (selected.length > 1) {
+    limitLabel.textContent = "Sessions allowed";
+    limitNote.textContent = "Each session gives up to 15 minutes to save files. With 1, only the first session can open the link.";
+    return;
+  }
   limitLabel.textContent = enabled ? "Views allowed" : "Downloads allowed";
   limitNote.textContent = enabled
     ? "Choose a limit of 1 to burn the link after its first view."
@@ -117,15 +122,115 @@ function clearLinks() {
   }
 }
 
-fileInput.addEventListener("change", async () => {
+const picker = fileInput.closest(".file-picker");
+const pickerAction = document.querySelector("#picker-action");
+const selectionError = document.querySelector("#selection-error");
+const total = document.querySelector("#selection-total");
+const maxBytes = Number(fileInput.dataset.maxBytes);
+let selected = [];
+
+function formatSize(bytes) {
+  if (bytes < 1000) return `${bytes} B`;
+  const unit = bytes < 1_000_000 ? 1000 : 1_000_000;
+  return `${Number((bytes / unit).toFixed(2))} ${unit === 1000 ? "KB" : "MB"}`;
+}
+
+document.querySelector("#picker-hint").textContent = `Up to ${MAX_FILES} files · ${formatSize(maxBytes)} total`;
+
+function showSelectionError(message) {
+  selectionError.textContent = message;
+  selectionError.hidden = !message;
+}
+
+function addFiles(files) {
+  if (!files.length || fileInput.disabled) return;
+  // After a successful share, the next selection starts a new link.
+  const previous = share.hidden ? selected : [];
+  if (previous.length + files.length > MAX_FILES) {
+    showSelectionError(`Choose up to ${MAX_FILES} files per link. No files were added.`);
+    return;
+  }
+  const next = previous.concat(files.map(original => ({original})));
+  if (next.reduce((sum, item) => sum + item.original.size, 0) > maxBytes) {
+    showSelectionError(`Choose up to ${formatSize(maxBytes)} in total. No files were added.`);
+    return;
+  }
+  preloadCleaner();
+  reviewSelection(next);
+}
+
+fileInput.addEventListener("change", () => {
+  const files = Array.from(fileInput.files);
+  fileInput.value = ""; // The list owns the selection, including dropped and re-selected files.
+  addFiles(files);
+});
+
+picker.addEventListener("dragover", event => {
+  event.preventDefault();
+  if (!fileInput.disabled) picker.classList.add("is-dragging");
+});
+picker.addEventListener("dragleave", () => picker.classList.remove("is-dragging"));
+picker.addEventListener("drop", event => {
+  event.preventDefault();
+  picker.classList.remove("is-dragging");
+  if (fileInput.disabled) return;
+  if (Array.from(event.dataTransfer.items).some(item => item.webkitGetAsEntry?.()?.isDirectory)) {
+    showSelectionError("Choose individual files instead of folders. No files were added.");
+    return;
+  }
+  addFiles(Array.from(event.dataTransfer.files));
+});
+
+function renderRow({original}, index) {
+  const row = document.createElement("li");
+  const info = document.createElement("div");
+  const name = document.createElement("bdi");
+  name.textContent = original.name;
+  const size = document.createElement("small");
+  size.textContent = formatSize(original.size);
+  info.append(name, size);
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "secondary";
+  remove.textContent = "Remove";
+  remove.setAttribute("aria-label", `Remove ${original.name}`);
+  remove.addEventListener("click", () => {
+    reviewSelection(selected.filter((_, i) => i !== index));
+    const next = reportList.children[Math.min(index, selected.length - 1)];
+    (next?.querySelector("button") ?? fileInput).focus();
+  });
+  const summary = document.createElement("p");
+  summary.className = "option-note";
+  if (selected.length === 1) summary.setAttribute("role", "status");
+  summary.textContent = "Checking metadata…";
+  const progress = document.createElement("progress");
+  progress.max = 100;
+  progress.hidden = true;
+  progress.setAttribute("aria-label", `Upload progress for ${original.name}`);
+  row.append(info, remove, summary, progress);
+  reportList.append(row);
+  return summary;
+}
+
+function describeCheck(result) {
+  const message = !result.checked
+    ? "Metadata could not be checked for this file type. The file may still contain metadata."
+    : result.removed.length ? "Removed: " + result.removed.join(", ") + "." : "No removable metadata found.";
+  return result.note ? message + " " + result.note : message;
+}
+
+async function reviewSelection(items) {
   selection?.abort();
   const controller = new AbortController();
   selection = controller;
+  selected = items;
+  const multiple = items.length > 1;
   approvedFile = undefined;
   approvedViewType = undefined;
   viewOnlyToggle.checked = false;
   viewOnlyToggle.disabled = true;
-  viewEligibility.hidden = true;
+  viewEligibility.hidden = !multiple;
+  if (multiple) viewEligibility.textContent = "View-only works with a single image or PDF.";
   recipient.value = "";
   passwordInput.value = "";
   recipient.setCustomValidity("");
@@ -134,58 +239,63 @@ fileInput.addEventListener("change", async () => {
   clearLinks();
   progressPanel.hidden = true;
   status.textContent = "";
+  showSelectionError("");
   reportList.replaceChildren();
-  reportList.hidden = true;
-  reportNote.hidden = true;
+  pickerAction.textContent = items.length ? "Add files" : "Choose files";
+  report.hidden = !items.length;
+  if (!items.length) return;
 
-  const original = fileInput.files[0];
-  report.hidden = !original;
-  if (!original) return;
+  const bytes = items.reduce((sum, item) => sum + item.original.size, 0);
+  total.textContent = `${items.length} ${multiple ? "files" : "file"} · ${formatSize(bytes)} total`;
   reportStatus.textContent = "Checking metadata…";
-
-  try {
-    const result = await sanitizeFile(original, {signal: controller.signal});
-    const viewType = await detectViewType(result.file);
-    if (selection !== controller) return;
-    if (!result.checked) {
-      reportStatus.textContent = "Metadata could not be checked for this file type. The file may still contain metadata.";
-    } else if (result.removed.length) {
-      reportStatus.textContent = "Removed metadata";
-      for (const field of result.removed) {
-        const item = document.createElement("li");
-        item.textContent = field;
-        reportList.append(item);
-      }
-      reportList.hidden = false;
-    } else {
-      reportStatus.textContent = "No removable metadata found.";
-    }
-    if (result.note) {
-      reportNote.textContent = result.note;
-      reportNote.hidden = false;
-    }
-    approvedFile = result.file;
-    approvedViewType = result.file.size <= VIEW_MAX_BYTES ? viewType : null;
-    viewOnlyToggle.disabled = !approvedViewType;
-    if (!approvedViewType) {
-      viewEligibility.textContent = viewType
-        ? "View-only supports files up to 32 MiB. Use normal mode for this file."
-        : "This file type must be shared in normal mode. View-only supports compatible images and PDFs.";
-      viewEligibility.hidden = false;
-    }
-    uploadButton.disabled = false;
-  } catch (error) {
-    if (selection === controller) {
-      reportStatus.textContent = error.message || "The metadata check could not finish.";
-      reportNote.textContent = "This file is blocked until it can be cleaned.";
-      reportNote.hidden = false;
+  const summaries = items.map(renderRow);
+  let blocked = false;
+  let viewType;
+  // Run one sanitizer at a time. Reuse completed checks when the selection changes.
+  for (const [index, item] of items.entries()) {
+    try {
+      const result = item.result ?? await sanitizeFile(item.original, {signal: controller.signal});
+      if (selection !== controller) return;
+      if (!multiple) viewType = await detectViewType(result.file);
+      else if (result.thumbnail === undefined) result.thumbnail = await thumbnail(result.file);
+      if (selection !== controller) return;
+      item.result = result;
+      summaries[index].textContent = describeCheck(result);
+    } catch (error) {
+      if (selection !== controller) return;
+      blocked = true;
+      summaries[index].className = "check-error";
+      summaries[index].textContent = error.message || "The metadata check could not finish.";
     }
   }
-});
+  if (blocked) {
+    reportStatus.textContent = "Remove or fix the blocked files to continue.";
+    return;
+  }
+
+  const cleaned = items.map(item => item.result);
+  const size = cleaned.reduce((sum, result) => sum + result.file.size, 0);
+  if (size > maxBytes) {
+    reportStatus.textContent = `The cleaned files exceed ${formatSize(maxBytes)}. Choose smaller files.`;
+    return;
+  }
+  const payload = multiple ? {items: cleaned, size} : cleaned[0].file;
+  reportStatus.textContent = multiple ? "One link · Each file can be saved separately" : "";
+  approvedFile = payload;
+  approvedViewType = !multiple && payload.size <= VIEW_MAX_BYTES ? viewType : null;
+  viewOnlyToggle.disabled = !approvedViewType;
+  if (!multiple && !approvedViewType) {
+    viewEligibility.textContent = viewType
+      ? "View-only supports files up to 32 MiB. Use normal mode for this file."
+      : "This file type must be shared in normal mode. View-only supports compatible images and PDFs.";
+    viewEligibility.hidden = false;
+  }
+  uploadButton.disabled = false;
+}
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!approvedFile) return;
+  if (!approvedFile || uploadButton.disabled) return;
   if (challenge && !challengeToken) {
     status.textContent = "Complete upload verification before creating the link.";
     return;
@@ -212,6 +322,7 @@ form.addEventListener("submit", async (event) => {
   }
 
   fileInput.disabled = true;
+  for (const button of reportList.querySelectorAll("button")) button.disabled = true;
   uploadButton.disabled = true;
   expiry.disabled = true;
   limit.disabled = true;
@@ -222,6 +333,11 @@ form.addEventListener("submit", async (event) => {
   clearLinks();
   progressPanel.hidden = false;
   displayProgress(0, 0);
+  const bars = reportList.querySelectorAll("progress");
+  for (const bar of bars) {
+    bar.value = 0;
+    bar.hidden = !file.items;
+  }
 
   try {
     const {id, fragment, manageToken} = await uploadFile(file, {
@@ -238,6 +354,10 @@ form.addEventListener("submit", async (event) => {
         displayProgress(progressBar.value, 0);
         status.textContent = "Paused, reconnecting…";
       },
+      onFileProgress(position, bytes, confirmed) {
+        const size = file.items[position].file.size;
+        bars[position].value = confirmed && bytes === size ? 100 : Math.min(99, 100 * bytes / (size || 1));
+      },
       onProgress(bytes, speed) {
         const percent = file.size ? Math.min(99, Math.floor(bytes / file.size * 100)) : 0;
         displayProgress(percent, speed);
@@ -253,13 +373,15 @@ form.addEventListener("submit", async (event) => {
     manageLink.textContent = owner.href;
     shareNote.textContent = viewOnly
       ? "Anyone with the full link can open the watermarked view. Share it only with the intended recipient."
-      : "Anyone with the full link can decrypt the file.";
+      : file.items ? "Opening the file list uses one session. Keep the tab open while saving files."
+        : "Anyone with the full link can decrypt the file.";
     if (password) shareNote.textContent += " Send the password separately from the link.";
     passwordInput.value = "";
     share.hidden = false;
     progressBar.value = 100;
     progressDetail.textContent = "100%";
-    status.textContent = "Encrypted file uploaded.";
+    pickerAction.textContent = "Choose new files";
+    status.textContent = file.items ? `Uploaded ${file.items.length} encrypted files.` : "Encrypted file uploaded.";
   } catch (error) {
     progressPanel.hidden = true;
     const messages = {
@@ -271,6 +393,7 @@ form.addEventListener("submit", async (event) => {
     status.textContent = messages[error.status] ?? "The upload could not be completed. Try again.";
   } finally {
     fileInput.disabled = false;
+    for (const button of reportList.querySelectorAll("button")) button.disabled = false;
     uploadButton.disabled = false;
     expiry.disabled = false;
     limit.disabled = false;

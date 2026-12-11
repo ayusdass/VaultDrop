@@ -20,7 +20,7 @@
       </a>
     </div>
   </header>
-  <main id="file-page" class="scene" tabindex="-1">
+  <main data-delivery="<!--delivery-->" id="file-page" class="scene" tabindex="-1">
     <span class="icon-tile scene-icon glyph glyph-lock" aria-hidden="true"></span>
     <h1 id="file-heading">Open a file</h1>
     <p id="file-notice" class="notice">Your browser uses the key in your share link to decrypt the file.</p>
@@ -37,6 +37,15 @@
           <button id="save-file" type="button">Save file</button>
         </div>
         <p id="preview-note" class="option-note" hidden>Preview and save use the same download. Keep this tab open to save the file.</p>
+      </section>
+      <section id="bundle" aria-label="Shared files" hidden>
+        <div class="bundle-heading">
+          <h2 id="bundle-count"></h2>
+          <button id="save-all" type="button">Save all</button>
+        </div>
+        <p id="session-note" class="option-note"></p>
+        <p class="option-note">Your browser may ask permission for multiple downloads. Websites can’t write directly to Photos. On supported devices, use Save to gallery and choose Save Image in the share sheet.</p>
+        <ul id="member-grid" role="list"></ul>
       </section>
       <p id="status" class="status" role="status"></p>
       <noscript>Enable JavaScript to decrypt and save this file.</noscript>

@@ -18,13 +18,14 @@ from sqlalchemy.orm import sessionmaker
 from starlette.concurrency import run_in_threadpool
 from starlette.types import Receive, Scope, Send
 
+from .bundles import router as bundles_router
 from .cleanup import cleanup_loop
 from .config import ROOT, Settings
 from .controls import (
     LEASE_HEARTBEAT_SECONDS, admit_download, first_key, manage_router,
     published_share, release_lease, renew_lease,
 )
-from .envelope import METADATA_PART_BYTES, part_key
+from .envelope import BUNDLE_VERSION, METADATA_PART_BYTES, part_key
 from .integrity import MANIFEST, MAP_CSP, IntegrityStaticFiles, page, verify_assets
 from .reports import router as reports_router
 from .security import enforce_rate, rate_group, verify_database_role
@@ -135,6 +136,7 @@ app = FastAPI(
     openapi_url=None,
 )
 app.include_router(uploads_router)
+app.include_router(bundles_router)
 app.include_router(manage_router)
 app.include_router(reports_router)
 app.include_router(transfers_router)
@@ -158,10 +160,11 @@ def content_policy(request: Request) -> str:
         )
 
     provider = request.app.state.storage.origin if settings.production else ""
+    images = "'self' blob:" if getattr(request.state, "bundle_page", False) else "'self'"
     connection = "'self'" + (f" {provider}" if provider else "")
     return (
         f"default-src 'none'; script-src 'self' '{MAP_CSP}'; style-src 'self'; connect-src {connection}; "
-        f"worker-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; "
+        f"worker-src 'self'; font-src 'self'; img-src {images}; form-action 'self'; "
         "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
     )
 
@@ -218,7 +221,7 @@ def home(request: Request):
             '<div id="upload-challenge"><button id="open-challenge" type="button" class="secondary">'
             'Verify upload</button><p id="captcha-status" class="status" role="status"></p></div>'
         )
-    return page("index.html", challenge=challenge)
+    return page("index.html", challenge=challenge, maxbytes=str(request.app.state.settings.max_file_bytes))
 
 
 @app.get("/challenge", include_in_schema=False)
@@ -249,9 +252,11 @@ def unavailable_page():
 
 @app.get("/f/{file_id}", include_in_schema=False)
 def share_page(file_id: str, request: Request):
-    if published_share(request, file_id, viewed=True) is None:
+    share = published_share(request, file_id, viewed=True)
+    if share is None:
         return unavailable_page()
-    return page("download.html")
+    request.state.bundle_page = share.envelope_version == BUNDLE_VERSION
+    return page("download.html", delivery="bundle" if request.state.bundle_page else "single")
 
 
 @app.get("/manage/{file_id}", include_in_schema=False)
@@ -262,7 +267,7 @@ def manage_page(file_id: str):
 @app.get("/api/files/{file_id}/metadata")
 def encrypted_metadata(file_id: str, request: Request):
     share = published_share(request, file_id)
-    if share is None:
+    if share is None or share.envelope_version == BUNDLE_VERSION:
         return unavailable_page()
     state = request.app.state
     if state.settings.production:

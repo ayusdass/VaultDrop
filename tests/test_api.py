@@ -675,6 +675,11 @@ def test_integrity_hashes_guard_html_and_script_reads(client, monkeypatch):
 
     browser, _, _ = client
     home = browser.get("/")
+    assert 'type="file" multiple' in home.text
+    assert f'data-max-bytes="{CHUNK_BYTES + 32}"' in home.text
+    for path in ("/static/bundle.mjs", "/static/bundle-download.mjs"):
+        assert f'"{path}":"{MANIFEST[path]}"' in home.text
+        assert browser.get(path).status_code == 200
     expected = MANIFEST["/static/upload.js"]
     assert f'integrity="{expected}"' in home.text
     assert f"'{MAP_CSP}'" in home.headers["content-security-policy"]
@@ -764,3 +769,151 @@ def test_storage_reservation_is_released_when_abandoned_parts_are_deleted(client
     assert browser.get(path, headers=auth).status_code == 404
     assert browser.post("/api/uploads", json={"file_size": 12}).status_code == 201
     assert browser.post("/api/uploads", json={"file_size": 1}).status_code == 429
+
+
+def publish_bundle(browser, *, limit=1, sizes=(3, 0)):
+    from backend.envelope import BUNDLE_MANIFEST_BYTES
+
+    response = browser.post("/api/uploads", json={
+        "member_sizes": [size + 16 * max(1, (size + CHUNK_BYTES - 1) // CHUNK_BYTES) for size in sizes],
+        "download_limit": limit,
+    })
+    assert response.status_code == 201
+    session = response.json()
+    file_id = session["upload_id"]
+    members = session["member_ids"]
+    assert len(set(members)) == len(sizes)
+    assert all(len(bytes.fromhex(member)) == 16 for member in members)
+    path = f"/api/uploads/{file_id}"
+    auth = {"Authorization": "Bearer " + session["upload_token"]}
+    bodies = [b"m" * BUNDLE_MANIFEST_BYTES]
+    for pos, size in enumerate(sizes):
+        for start_byte in range(0, max(1, size), CHUNK_BYTES):
+            bodies.append(bytes([pos]) * (min(CHUNK_BYTES, size - start_byte) + 16))
+    assert session["total_parts"] == len(bodies)
+    assert send(browser, path, auth, 1, bodies[1]).status_code == 409
+    assert send(browser, path, auth, 0, b"short").status_code == 400
+    for index, body in enumerate(bodies):
+        assert send(browser, path, auth, index, body).status_code == 204
+        assert send(browser, path, auth, index, b"x" * len(body)).status_code == 204
+        state = browser.get(path, headers=auth).json()
+        assert state["received_parts"] == index + 1 and state["total_parts"] == len(bodies)
+    assert browser.post(path + "/complete", headers=auth).status_code == 200
+    return file_id, members, {"Authorization": "Bearer " + session["manage_token"]}, bodies
+
+
+def test_bundle_last_claim_is_atomic_and_scoped_even_after_exhaustion(client):
+    from backend.models import BundleClaim
+
+    browser, objects, _ = client
+    file_id, members, owner, bodies = publish_bundle(browser, sizes=(CHUNK_BYTES + 1, 4))
+    other, _, _, _ = publish_bundle(browser)
+    path = f"/api/files/{file_id}"
+    page = browser.get(f"/f/{file_id}")
+    assert 'data-delivery="bundle"' in page.text
+    assert "img-src 'self' blob:;" in page.headers["content-security-policy"]
+    assert "blob:" not in browser.get("/").headers["content-security-policy"]
+    for section in ("metadata", "download", "view"):
+        assert browser.get(f"{path}/{section}").status_code == 404
+    assert browser.get(f"/api/manage/{file_id}", headers=owner).json()["events"] == []
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        responses = list(pool.map(lambda _: browser.post(path + "/claim"), range(8)))
+    assert sorted(r.status_code for r in responses) == [200] + [404] * 7
+    success = next(r for r in responses if r.status_code == 200)
+    assert success.content == bodies[0]
+    token = success.headers["X-Bundle-Claim"]
+    assert int(success.headers["X-Claim-Seconds"]) == 900
+    auth = {"Authorization": "Bearer " + token}
+    assert browser.get(f"/f/{file_id}").status_code == 404
+    assert browser.get(f"/api/transfers/{other}/manifest", headers=auth).status_code == 404
+    assert cleanup_once(app.state.sessions, app.state.storage) == 0
+    endpoint = f"/api/transfers/{file_id}"
+    assert browser.get(endpoint + "/manifest", headers=auth).content == bodies[0]
+    for member, index, body in [(1, 0, bodies[3]), (0, 1, bodies[2]), (0, 0, bodies[1]), (1, 0, bodies[3])]:
+        result = browser.get(f"{endpoint}/members/{members[member]}/{index}", headers=auth)
+        assert result.content == body and result.headers["content-type"] == "application/octet-stream"
+    for headers in ({}, owner, {"Authorization": "Bearer " + "x" * 43}):
+        assert browser.get(f"{endpoint}/members/{members[0]}/0", headers=headers).status_code == 404
+    for suffix in (f"{members[0]}/-1", f"{members[1]}/1", f"{UNKNOWN_ID}/0"):
+        assert browser.get(f"{endpoint}/members/{suffix}", headers=auth).status_code == 404
+    details = browser.get(f"/api/manage/{file_id}", headers=owner).json()
+    assert details["bundle"] and details["active_claim"] and not details["available"]
+    assert details["downloads_used"] == 1 and [e["action"] for e in details["events"]] == ["viewed"]
+    with app.state.sessions.begin() as db:
+        claim = db.scalars(select(BundleClaim)).one()
+        assert claim.token_hash == sha256(token.encode()).digest()
+        claim.expires_at = func.clock_timestamp() - timedelta(seconds=1)
+    assert browser.get(f"{endpoint}/members/{members[0]}/0", headers=auth).status_code == 404
+    assert cleanup_once(app.state.sessions, app.state.storage) == 1
+    assert not list(objects.glob(f"{file_id}.*"))
+
+
+def test_bundle_expiry_revoke_and_missing_manifest(client):
+    browser, objects, _ = client
+    for mode in ("expired", "revoked", "missing"):
+        file_id, members, owner, _ = publish_bundle(browser, limit=2)
+        path = f"/api/files/{file_id}/claim"
+        if mode == "missing":
+            (objects / f"{file_id}.0").unlink()
+            assert browser.post(path).status_code == 404
+            assert browser.get(f"/api/manage/{file_id}", headers=owner).json()["downloads_used"] == 0
+            continue
+        grant = browser.post(path)
+        auth = {"Authorization": "Bearer " + grant.headers["X-Bundle-Claim"]}
+        if mode == "expired":
+            with app.state.sessions.begin() as db:
+                db.get(SharedFile, file_id).expires_at = func.clock_timestamp() - timedelta(seconds=1)
+        else:
+            assert browser.post(f"/api/manage/{file_id}/revoke", headers=owner).status_code == 204
+        assert browser.post(path).status_code == 404
+        assert browser.get(f"/api/transfers/{file_id}/members/{members[0]}/0", headers=auth).status_code == 404
+        assert cleanup_once(app.state.sessions, app.state.storage) == 1
+
+
+def test_bundle_validation_capacity_and_single_file_isolation(client, monkeypatch):
+    from dataclasses import replace
+    from backend.envelope import BUNDLE_MANIFEST_BYTES
+
+    browser, _, _ = client
+    for data in (
+        {"member_sizes": []}, {"member_sizes": [17]}, {"member_sizes": [16] * 21},
+        {"member_sizes": [16, 15]}, {"member_sizes": [17, True]}, {"member_sizes": [16, CHUNK_BYTES + 17]},
+        {"member_sizes": [16, 17], "file_size": 1}, {"member_sizes": [16, 16], "view_only": True},
+        {"member_sizes": [16, 16], "filename": "private"},
+    ):
+        assert browser.post("/api/uploads", json=data).status_code == 400
+    assert browser.post("/api/uploads", json={"member_sizes": [CHUNK_BYTES + 16, 49]}).status_code == 413
+    single, _ = publish(browser)
+    assert browser.post(f"/api/files/{single}/claim").status_code == 404
+    with app.state.sessions() as db:
+        stored = db.get(SharedFile, single).size_bytes
+    monkeypatch.setattr(app.state, "settings", replace(
+        app.state.settings, storage_cap_bytes=stored + BUNDLE_MANIFEST_BYTES + 320,
+    ))
+    assert browser.post("/api/uploads", json={"member_sizes": [16] * 20}).status_code == 201
+    assert browser.post("/api/uploads", json={"member_sizes": [16, 16]}).status_code == 507
+
+
+def test_bundle_production_signs_only_requested_parts(client, monkeypatch):
+    from dataclasses import replace
+    from backend.storage.r2 import R2Storage
+
+    browser, _, _ = client
+    file_id, members, owner, _ = publish_bundle(browser)
+    settings = replace(app.state.settings, production=True, app_origin="https://testserver",
+                       r2_account_id="a" * 32, r2_bucket="private-test-bucket",
+                       r2_access_key_id="fixture-access", r2_secret_access_key="fixture-signing")
+    storage = R2Storage(settings)
+    monkeypatch.setattr(storage, "require_object", lambda key: None)
+    monkeypatch.setattr(storage, "open", lambda _: pytest.fail("Production must never proxy bundle data."))
+    monkeypatch.setattr(app.state, "settings", settings)
+    monkeypatch.setattr(app.state, "storage", storage)
+    grant = browser.post(f"/api/files/{file_id}/claim")
+    assert f"/{file_id}.0?" in grant.json()["url"]
+    auth = {"Authorization": "Bearer " + grant.headers["X-Bundle-Claim"]}
+    path = f"/api/transfers/{file_id}/members/{members[1]}/0"
+    url = browser.get(path, headers=auth).json()["url"]
+    assert f"/{file_id}.2?" in url and "X-Amz-Expires=60" in url
+    assert browser.get(f"/api/transfers/{file_id}/parts/0", headers=auth).status_code == 404
+    assert browser.post(f"/api/manage/{file_id}/revoke", headers=owner).status_code == 204
+    assert browser.get(path, headers=auth).status_code == 404

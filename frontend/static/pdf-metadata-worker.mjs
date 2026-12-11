@@ -1,3 +1,4 @@
+import "./vendor/pdf-lib-1.17.1.min.js";
 import {stripPdf} from "./pdf-metadata.mjs";
 
 self.onmessage = async ({data: file}) => {

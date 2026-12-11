@@ -1,6 +1,6 @@
 # VaultDrop
 
-VaultDrop is a zero-knowledge file-sharing app. The sender's browser cleans and encrypts the file. The recipient's browser decrypts it. FastAPI manages access, PostgreSQL stores link and access records, and object storage holds ciphertext.
+VaultDrop is a zero-knowledge file-sharing app. The sender's browser checks files for metadata and encrypts each share. Recipients decrypt the files they choose on their own device. FastAPI manages access, PostgreSQL stores link and access records, and object storage holds ciphertext.
 
 ## Demo
 
@@ -10,40 +10,53 @@ VaultDrop is a zero-knowledge file-sharing app. The sender's browser cleans and 
 
 ## Features
 
-- **Encrypted sharing.** Each file gets a random 256-bit AES-GCM key. The browser encrypts the contents, filename, MIME type, and any watermark label. Optional password protection wraps the file key with a key derived using PBKDF2-SHA256, a random salt, and 600,000 iterations.
+- **Encrypted sharing.** Each share gets a random 256-bit AES-GCM key. The browser encrypts the contents, filename, MIME type, and any watermark label. Optional password protection wraps the file key with a key derived using PBKDF2-SHA256, a random salt, and 600,000 iterations.
+- **Several files, one link.** Choose or drop up to 20 files. Review each metadata report, remove files, and track individual progress. Recipients see a thumbnail grid, download files separately, or use **Save all**. Images keep their cleaned file formats. No archive or extraction step is needed.
 - **Metadata review.** Before upload, VaultDrop reports what it removed from JPEG, PNG, WebP, and PDF files. Other formats display a warning. Image data is preserved where possible. Images that need orientation or color conversion can become lossless PNGs.
-- **Resumable transfers.** Uploads use 5 MB chunks and resume after a dropped connection while the sender keeps the tab open. The default file size limit is 500 MB. Recipients decrypt one chunk at a time. Compatible browsers save directly to disk. Other browsers use an in-memory fallback up to 32 MiB.
-- **Sharing controls.** Links expire after one hour, one day, or seven days. A limit of 1–100 controls downloads or views. A private manage link lets the sender revoke the share and view a country-level access log.
-- **View-only sharing.** Compatible images and PDFs display on a canvas with the recipient label and UTC date. The viewer caps source files at 32 MiB and shows a still frame for animated images.
+- **Resumable transfers.** Uploads use 5 MB chunks and resume after a dropped connection while the sender keeps the tab open. The default total size limit is 500 MB. Recipients decrypt one chunk at a time. Compatible browsers save directly to disk. Other browsers use an in-memory fallback up to 32 MiB.
+- **Sharing controls.** Links expire after one hour, one day, or seven days. A limit of 1–100 controls downloads, views, or multi-file sessions. The default is 1. A private manage link lets the sender revoke the share and view a country-level access log.
+- **View-only sharing.** A single compatible image or PDF displays on a canvas with the recipient label and UTC date. The viewer caps source files at 32 MiB and shows a still frame for animated images.
 - **Abuse controls.** Production uploads require Turnstile. VaultDrop also applies IP-based request limits, daily upload quotas, and a storage cap. Recipients can report abuse.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    S["Sender browser"] -->|"Review metadata, encrypt and upload parts"| A["FastAPI on Render"]
+    S["Sender browser"] -->|"Check each file, encrypt metadata and upload encrypted parts"| A["FastAPI on Render"]
     S -.->|"Share URL with key after #"| R["Recipient browser"]
     S -->|"Solve CAPTCHA in a separate tab"| T["Cloudflare Turnstile"]
     A -->|"Validate the CAPTCHA token"| T
     A <-->|"Link metadata, quotas and audit records over TLS"| P[("PostgreSQL")]
     A -->|"Write and delete encrypted parts"| O[("Private Cloudflare R2")]
-    R <-->|"Claim a download or view and get signed URLs"| A
+    R <-->|"Claim a download, view or session and get signed URLs"| A
     O -->|"Send ciphertext using short-lived URLs"| R
-    R -->|"Decrypt locally"| V["Save to disk or show a watermarked canvas"]
+    R -->|"Decrypt locally"| V["Choose files, save to disk or show a watermarked canvas"]
 ```
 
 Development defaults to a local object store. Production uses private R2 and PostgreSQL with certificate-verified TLS. The frontend uses plain HTML, CSS, and JavaScript, with self-hosted pdf-lib and PDF.js. The Turnstile script is the third-party exception and loads only in the separate verification tab.
 
 ## How zero-knowledge sharing works
 
-1. The sender selects a file and reviews the metadata report. The browser generates a new key and encrypts the reviewed copy. Each chunk has a unique IV, and its index, total count, and final-chunk flag are authenticated.
+1. The sender reviews the metadata report for each selected file. The browser generates a new key and encrypts each reviewed copy separately. Each chunk has a unique IV, and its index, total count, and final-chunk flag are authenticated.
 2. The browser puts the key after `#` in the share URL. For password-protected shares, this fragment carries the wrapped key. The browser keeps the fragment out of HTTP requests, and the sender shares the password separately. [MDN on URI fragments](https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Fragment)
 3. The recipient's browser reads the fragment, unlocks the key if needed, fetches ciphertext, and authenticates and decrypts it locally. A failed verification aborts a streamed save before it commits.
 4. The manage link carries a separate secret. PostgreSQL stores its hash. The manage link grants access to the audit log and revocation control.
 
+### Sharing several files
+
+1. Choose or drop files into the picker. Add more or use **Remove**. Both the original total and the cleaned total must fit `MAX_FILE_BYTES` (500 MB by default). A failed cleanup blocks sharing until the affected file is removed or fixed. View-only is available for one eligible image or PDF.
+2. Set one expiry, session limit, and optional password. **Create link** uploads each file in separately authenticated chunks. The progress bars share one resumable upload session. Keep the tab open during interruptions.
+3. The recipient opens the full link and selects **Open files**. The browser unlocks a password-protected link before asking for the manifest. A successful manifest request uses one session, even if the recipient never saves a file. Merely loading the page does not consume a use.
+4. The encrypted manifest contains the file count and each file’s random ID, name, size, type and optional small JPEG thumbnail. The browser displays previews using temporary blob URLs. Originals are fetched only when requested. **Download** saves an individual file. **Save all** requests one file at a time. Allow multiple downloads if prompted.
+5. For eligible images on devices that support file sharing, tap **Save to gallery**, then **Open share sheet** and choose **Save Image** if offered. The extra tap lets the browser open the [system share sheet](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/share) after decryption. Websites cannot write directly into Photos. A normal download goes to the browser’s configured destination and may not appear in the gallery.
+
+A bundle session lasts **up to 15 minutes**, bounded by the link expiry. Keep the tab open. Reloading or closing it loses the claim. Repeated saves and retries in that session use no additional slots. A limit of one admits only the first session. An exhausted link can still be revoked from its manage page while that session is active. The access log records one **viewed** event per admission, with no per-file history.
+
+Each file over 32 MiB needs a browser with direct disk saving, such as desktop Chrome. For these bundles, **Save all** uses a folder picker where available. Without one, use individual downloads for larger files. Small files are authenticated in memory one at a time. Direct writes commit only after all chunks of that file verify. A failed file leaves previously saved files intact.
+
 ### Access and cleanup
 
-A single conditional PostgreSQL update claims each download or view. A limit of one burns the link on the first admitted transfer. Opening the share page, checking the key, and canceling the direct save picker leave that slot available. A transfer that fails after admission still uses its slot.
+A single conditional PostgreSQL update claims each download, view or bundle session. For a single file, a limit of one burns the link on the first admitted transfer. Opening the share page, checking the key, and canceling the direct save picker leave that slot available. A transfer that fails after admission still uses its slot.
 
 Expired, revoked, used-up, and unknown public links show the same unavailable page. Revocation blocks new access immediately and stops issuing new production transfer URLs. R2 URLs already issued remain usable until they expire, normally up to 60 seconds. Cleanup removes retired ciphertext and file records after active leases release or expire. The owner log remains available for seven days after cleanup.
 
@@ -129,7 +142,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
 TO vaultdrop_runtime;
 
 GRANT SELECT, INSERT ON TABLE public.access_events TO vaultdrop_runtime;
-GRANT SELECT, INSERT, DELETE ON TABLE public.abuse_reports TO vaultdrop_runtime;
+GRANT SELECT, INSERT, DELETE ON TABLE public.abuse_reports, public.bundle_claims TO vaultdrop_runtime;
 ```
 
 Build the web service's `DATABASE_URL` using the same external hostname, the runtime role, and the TLS verification parameters. Enter the URL in Render's environment settings.
@@ -141,6 +154,34 @@ postgresql+psycopg://vaultdrop_runtime:ENCODED_PASSWORD@EXTERNAL_HOST:5432/vault
 For production database URLs, VaultDrop resolves `sslrootcert=system` to the public CA bundle installed with `certifi`. This gives both the app and Alembic a trusted CA file even when psycopg cannot find the host's certificate store. Keep `sslmode=verify-full` so both the certificate and hostname are checked. For Neon, use the full hostname from the **Connect** dialog and keep `channel_binding=require`. If you use a private CA, set `sslrootcert` to the path of its CA file on the machine running VaultDrop or Alembic. [certifi CA bundle](https://pypi.org/project/certifi/) · [Neon TLS guide](https://neon.com/docs/connect/connect-securely)
 
 VaultDrop rejects an administrative runtime role at startup. On free Render, apply future migrations with the owner connection before pushing a release that needs them, and explicitly grant access to any new tables. Free web services skip pre-deploy commands. [Render deploy steps](https://render.com/docs/deploys)
+
+#### Existing Neon deployments · run before pushing this update
+
+Migration `20261211_07` adds the nullable `upload_sessions.bundle` layout and the `bundle_claims` table. Existing single-file links need no conversion. The previous release can keep serving them while you migrate.
+
+1. In [Neon Connect](https://neon.com/docs/get-started/connect-neon), choose the production branch and database used by Render. Select the migration owner, turn off connection pooling and copy the direct **PostgreSQL URL**. The hostname must match your production endpoint without `-pooler`. Keep this URL secret. Do not paste it into chat, Git, or Render.
+2. In macOS Terminal, open the project root. Use the existing virtual environment. Paste the owner URL only at the hidden prompt. The commands below use zsh, replace the query parameters with certificate-verified TLS, and keep the owner URL in a subshell. The app resolves the CA bundle with certifi.
+
+```zsh
+(
+  read -rs 'owner?Paste direct Neon owner URL, then press Return: '
+  echo
+  [[ -n "$owner" && "$owner" == postgresql*://* && "$owner" != *-pooler.* ]] || exit 1
+  export DATABASE_MIGRATION_URL="${owner%%\?*}?sslmode=verify-full&sslrootcert=system&channel_binding=require"
+  export APP_ENV=production
+  .venv/bin/python -m alembic current &&
+  .venv/bin/python -m alembic upgrade 20261211_07 &&
+  .venv/bin/python -m alembic current
+)
+```
+
+3. Confirm the final line shows `20261211_07 (head)`. In the Neon SQL Editor, use the same branch, database and owner. Run the grant below, replacing `vaultdrop_runtime` if your Render login has another name. Existing table-level permissions on `upload_sessions` cover the new column.
+
+```sql
+GRANT SELECT, INSERT, DELETE ON TABLE public.bundle_claims TO vaultdrop_runtime;
+```
+
+4. Leave Render’s restricted `DATABASE_URL` unchanged. In GitHub Desktop, select VaultDrop → **main** → **History**, check the commit, then **Push origin**. Wait for checks and the Render deploy. Test with two non-sensitive images on a phone. If migration or grant fails, fix it before pushing. Never downgrade while bundles exist.
 
 ### 2. Connect the GitHub repository
 
@@ -179,9 +220,9 @@ To change a limit, open **Render → VaultDrop → Environment**, add or edit th
 | Total storage across VaultDrop | 8 GB (`8000000000` bytes) | `STORAGE_CAP_BYTES` |
 | New upload sessions per IP per day | `12` | `DAILY_UPLOAD_COUNT` |
 | Total upload size per IP per day | 1 GB (`1000000000` bytes) | `DAILY_UPLOAD_BYTES` |
-| Maximum size of one file | 500 MB (`500000000` bytes) | `MAX_FILE_BYTES` |
+| Maximum combined size per share | 500 MB (`500000000` bytes) | `MAX_FILE_BYTES` |
 
-The storage cap counts stored ciphertext plus space reserved for uploads in progress. The per-IP quotas reset at midnight UTC. Either daily limit can stop a new upload, and the byte quota includes encryption overhead. Upload requests also have fixed per-minute limits of 16 session starts and 360 requests to upload-session routes.
+A multi-file share counts as one upload. Quotas include its padded 512 KiB manifest and authentication tags. Bundle manifest requests use the delivery rate limit (90 per minute). Member requests and manifest retries use the transfer limit (420 per minute). The storage cap counts stored ciphertext plus space reserved for uploads in progress. The per-IP quotas reset at midnight UTC. Either daily limit can stop a new upload, and the byte quota includes encryption overhead. Upload requests also have fixed per-minute limits of 16 session starts and 360 requests to upload-session routes.
 
 Render forwards visitor addresses in `X-Forwarded-For`. For per-visitor quotas and country lookup, set `TRUSTED_PROXY_CIDRS` to verified ingress proxy ranges for your deployment, including the trusted hops closest to the app. VaultDrop processes the forwarded chain only when the immediate peer is trusted. With no trusted proxy configured, the app uses the socket peer, so visitors behind the same proxy can share limits and country can be **Unknown**. [How Render forwards visitor IPs](https://render.com/articles/how-render-handles-ddos-attacks)
 
@@ -212,7 +253,9 @@ ln -s "$PWD/frontend" "$vaultdrop_check_dir/frontend"
 python -m http.server --bind 127.0.0.1 --directory "$vaultdrop_check_dir" 8765
 ```
 
-Open the browser checks page. It verifies a two-chunk round trip, JPEG comment removal, and removal of the PDF Info dictionary and XMP. [Open the local browser checks](http://127.0.0.1:8765/tests/browser.html)
+Open the browser checks page. It verifies multi-file hashes and a thumbnail, a two-chunk round trip, JPEG comment removal, and removal of the PDF Info dictionary and XMP. [Open the local browser checks](http://127.0.0.1:8765/tests/browser.html)
+
+Test a one-session bundle with two photos and a PDF. Confirm the network panel shows no original downloads before selection, download one photo, then save all. Verify that another tab cannot claim the link and revoking it stops new requests from the first tab.
 
 Check a file with known metadata, interrupt a chunked upload and reconnect, then try a password-protected link and a watermarked multipage PDF. Compare the saved file with the expected cleaned copy. To review abuse reports, an operator can query `abuse_reports` with a separate administrative connection. VaultDrop retains reports for 30 days.
 
@@ -224,6 +267,7 @@ If you deliberately change shipped frontend scripts or styles, run `python tools
 - **View-only and screenshots.** The repeated watermark can help trace a leaked copy to its assigned label, which the sender enters. A recipient can take screenshots, record the screen, or extract the decrypted file using a modified browser.
 - **Forwarding and passwords.** Anyone with the full link can access an unprotected share while it remains available. A password-protected link also requires the password. A stolen password-protected link allows offline password guessing, so use a strong, unique passphrase.
 - **Metadata scope.** Cleanup does not redact visible text, annotations, or identifiers embedded in the actual content. Protected PDFs need an unlocked copy, and rewriting a PDF can invalidate its digital signatures. Unsupported formats may still contain metadata.
+- **Session limits.** A lost claim response or a wrong but correctly formatted key can consume a use. Anyone with the claim can request ciphertext until it expires. Decryption still requires the share key. A session is a bearer capability, so it cannot guarantee the identity of one person.
 - **Browser resources.** Very large PDFs may exceed the browser's memory during metadata cleanup. The in-memory download fallback and view-only mode use a 32 MiB cap. Closing or refreshing the upload tab ends that browser session's resume.
 - **Free hosting.** Render's free web service can sleep, delaying scheduled cleanup. Its local filesystem is temporary, so production user uploads go to R2. Free Render Postgres expires after 30 days. Use a durable plan or service for long-lived data. [Render free-tier limits](https://render.com/docs/free)
 

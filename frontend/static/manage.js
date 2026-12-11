@@ -27,9 +27,11 @@ if (id && /^[A-Za-z0-9_-]{43}$/.test(token)) {
     }
     if (!response.ok) throw new Error("Could not load the activity log.");
     const details = await response.json();
+    const unit = details.bundle ? "sessions" : details.view_only ? "views" : "downloads";
     shareState.textContent = details.available
-      ? `Expires ${date.format(new Date(details.expires_at))} · ${details.downloads_used} of ${details.download_limit} ${details.view_only ? "views" : "downloads"} used`
-      : "This share link is no longer available.";
+      ? `Expires ${date.format(new Date(details.expires_at))} · ${details.downloads_used} of ${details.download_limit} ${unit} used`
+      : details.active_claim ? "No new sessions left. You can still revoke active access."
+        : "This share link is no longer available.";
     if (start === 0) events.replaceChildren();
     for (const entry of details.events) {
       const row = events.insertRow();
@@ -41,7 +43,7 @@ if (id && /^[A-Za-z0-9_-]{43}$/.test(token)) {
       }
     }
     offset = details.next_offset;
-    revokeButton.hidden = !details.available;
+    revokeButton.hidden = !details.available && !details.active_claim;
     log.hidden = events.rows.length === 0;
     empty.hidden = events.rows.length !== 0;
     older.hidden = offset === null;

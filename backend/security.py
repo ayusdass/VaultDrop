@@ -6,11 +6,11 @@ from ipaddress import IPv6Address, ip_address, ip_network
 from time import time
 
 from fastapi import HTTPException, Request
-from sqlalchemy import func, select, text
+from sqlalchemy import case, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from .envelope import CHUNK_BYTES, GCM_TAG_BYTES, METADATA_PART_BYTES, envelope_size
+from .envelope import BUNDLE_MANIFEST_BYTES, CHUNK_BYTES, GCM_TAG_BYTES, METADATA_PART_BYTES
 from .models import RateWindow, SharedFile, UploadQuota, UploadSession
 
 RATE_LIMITS = {
@@ -88,9 +88,8 @@ def utc_day() -> int:
     return int(time() // 86_400)
 
 
-def reserve_upload(db: Session, request: Request, size: int) -> None:
+def reserve_upload(db: Session, request: Request, required: int) -> None:
     settings = request.app.state.settings
-    required = envelope_size(size)
     if required > settings.daily_upload_bytes:
         raise HTTPException(429, "This upload exceeds the daily upload quota.")
     if required > settings.storage_cap_bytes:
@@ -119,6 +118,10 @@ def reserve_upload(db: Session, request: Request, size: int) -> None:
     pending_size = (
         UploadSession.file_size + METADATA_PART_BYTES + GCM_TAG_BYTES
         * func.greatest(1, func.div(UploadSession.file_size + CHUNK_BYTES - 1, CHUNK_BYTES))
+    )
+    pending_size = case(
+        (UploadSession.bundle.is_not(None), UploadSession.file_size + BUNDLE_MANIFEST_BYTES),
+        else_=pending_size,
     )
     pending = select(func.coalesce(func.sum(pending_size), 0)).where(
         UploadSession.completed.is_(False)

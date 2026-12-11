@@ -1,4 +1,5 @@
 import {importShareKey, openEncryptedFile, prepareUpload} from "../frontend/static/crypto.mjs";
+import {decryptMember, openBundle, prepareBundle, thumbnail} from "../frontend/static/bundle.mjs";
 import {sanitizeFile} from "../frontend/static/metadata.mjs";
 
 function check(condition, description) {
@@ -72,7 +73,35 @@ async function checkPdf() {
   check(result.getPage(0).node.get(PDFName.of("Contents")), "PDF page content is missing");
 }
 
+async function checkBundle() {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 15;
+  const image = new File([await new Promise(resolve => canvas.toBlob(resolve))], "photo.png", {type: "image/png"});
+  const cleaned = await sanitizeFile(image);
+  cleaned.thumbnail = await thumbnail(cleaned.file);
+  check(cleaned.thumbnail, "Could not make an image thumbnail");
+  const items = [cleaned, {file: new File(["private test"], "other.txt")}];
+  const id = "1".repeat(32);
+  const {fragment, parts} = await prepareBundle(items, id, ["2".repeat(32), "3".repeat(32)]);
+  const records = [];
+  for await (const part of parts) records.push(await part.body.arrayBuffer());
+  const key = await importShareKey(fragment);
+  const files = await openBundle(records[0], key, id);
+  check(files.length === 2 && files[0].thumbnail === cleaned.thumbnail, "Bundle manifest differs");
+  for (const position of [1, 0]) {
+    const result = [];
+    for await (const bytes of decryptMember(key, id, files[position], position, () => records[position + 1])) {
+      result.push(bytes);
+    }
+    const digest = async blob => new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()));
+    const original = await digest(items[position].file);
+    const received = await digest(new Blob(result));
+    check(original.every((byte, index) => byte === received[index]), "Bundle member hash differs");
+  }
+}
+
 const checks = [
+  ["Individual file hashes and encrypted thumbnail", checkBundle],
   ["Two-chunk encryption and decryption", checkEncryption],
   ["JPEG comment removal", checkJpeg],
   ["PDF Info dictionary and XMP removal", checkPdf],

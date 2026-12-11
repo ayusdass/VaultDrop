@@ -1,4 +1,5 @@
 import {EncryptedFileError, importShareKey, openEncryptedFile} from "./crypto.mjs";
+import {bundleReceiver} from "./bundle-download.mjs";
 import {isPasswordLink} from "./password.mjs";
 import {VIEW_MAX_BYTES, VIEW_TYPES} from "./file-types.mjs";
 import {ciphertextBody} from "./ciphertext-network.mjs";
@@ -109,6 +110,13 @@ async function enableDownload() {
   let fileBlob;
   let objectUrl;
   const request = new AbortController();
+  const isBundle = document.querySelector("#file-page").dataset.delivery === "bundle";
+  const receiver = isBundle ? bundleReceiver(id, request.signal, status, suggestedFilename) : null;
+  if (receiver) {
+    heading.textContent = "Open shared files";
+    notice.textContent = "Opening the file list uses one session, even if you don’t save anything. Keep this tab open. Reloading loses access on a one-use link.";
+    decryptButton.textContent = "Open files";
+  }
   decryptButton.hidden = false;
 
   async function fetchEncrypted(section) {
@@ -150,6 +158,13 @@ async function enableDownload() {
           status.textContent = "Could not unlock the share. Check the password and open the full link.";
           return;
         }
+      }
+      if (receiver) {
+        await receiver.open(key);
+        decryptButton.hidden = true;
+        notice.textContent = "Choose a file to download, or save them all in order.";
+        status.textContent = "";
+        return;
       }
       const preview = await fetchEncrypted("metadata");
       if (!preview) return;
@@ -195,6 +210,12 @@ async function enableDownload() {
       decryptedFile.hidden = false;
       status.textContent = directSave ? "Choose where to save the file." : "File decrypted and ready to save.";
     } catch (error) {
+      if (receiver) {
+        status.textContent = error instanceof EncryptedFileError
+          ? "The file list could not be verified. Check the full link. No files were saved."
+          : "Could not open the file list. A session may have been used. Keep this tab open to retry.";
+        return;
+      }
       status.textContent = error instanceof EncryptedFileError
         ? "Could not verify the file. The key may be wrong, or the file may be incomplete or changed. No file was saved."
         : (viewerActivated ? "The watermarked viewer could not display this file." :

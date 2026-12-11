@@ -6,6 +6,7 @@ from sqlalchemy import (
     BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer,
     LargeBinary, SmallInteger, String, false, func, text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -49,6 +50,8 @@ class UploadSession(Base):
     token_hash: Mapped[bytes] = mapped_column(LargeBinary(32))
     manage_token_hash: Mapped[bytes | None] = mapped_column(LargeBinary(32))
     file_size: Mapped[int] = mapped_column(BigInteger)
+    # Ordered opaque member IDs and ciphertext lengths. NULL for single files.
+    bundle: Mapped[list[dict] | None] = mapped_column(JSONB(none_as_null=True))
     received_parts: Mapped[int] = mapped_column(Integer)
     completed: Mapped[bool] = mapped_column(Boolean)
     view_only: Mapped[bool] = mapped_column(Boolean, server_default=false())
@@ -89,6 +92,14 @@ class DownloadLease(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     file_id: Mapped[str] = mapped_column(ForeignKey("shared_files.id", ondelete="CASCADE"), index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class BundleClaim(Base):
+    __tablename__ = "bundle_claims"
+
+    token_hash: Mapped[bytes] = mapped_column(LargeBinary(32), primary_key=True)
+    file_id: Mapped[str] = mapped_column(ForeignKey("shared_files.id", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
 class RateWindow(Base):

@@ -45,27 +45,31 @@
         </div>
 
         <section class="panel upload-card" id="upload" aria-labelledby="upload-title">
-          <h2 id="upload-title">Share a file</h2>
+          <h2 id="upload-title">Share files</h2>
           <form id="upload-form">
-            <div class="file-picker">
+            <label class="file-picker" for="file">
               <span class="icon-tile glyph glyph-upload" aria-hidden="true"></span>
-              <label class="visually-hidden" for="file">Choose a file</label>
-              <input id="file" type="file" required>
-            </div>
+              <span>
+                <span id="picker-action">Choose files</span> or drop them here
+                <span id="picker-hint" class="option-note">Up to 20 files per link</span>
+              </span>
+              <input id="file" type="file" multiple data-max-bytes="<!--maxbytes-->" aria-labelledby="picker-action" aria-describedby="picker-hint">
+            </label>
+            <p id="selection-error" role="alert" hidden></p>
+            <section id="metadata-report" class="metadata-report" aria-label="Selected files and metadata checks" hidden>
+              <p id="selection-total"></p>
+              <ul id="file-list" role="list"></ul>
+              <p id="metadata-status" role="status"></p>
+            </section>
             <details id="upload-guide" class="upload-guide">
               <summary>How to share a file</summary>
               <ol>
-                <li><strong>Choose a file.</strong> Your browser encrypts it before uploading.</li>
-                <li><strong>Create your link.</strong> Complete <strong>Verify upload</strong> if prompted, then click <strong>Create link</strong>. By default, the link stops working after one download.</li>
+                <li><strong>Choose your files.</strong> Review each metadata check. You can share up to 20 files together. Each can be saved separately.</li>
+                <li><strong>Create your link.</strong> Complete <strong>Verify upload</strong> if prompted, then click <strong>Create link</strong>. By default, the link allows one download or one multi-file session.</li>
                 <li><strong>Send the share link.</strong> Keep the separate manage link for yourself. It lets you see activity or revoke access.</li>
               </ol>
               <button id="dismiss-upload-guide" class="secondary" type="button">Got it</button>
             </details>
-            <section id="metadata-report" class="metadata-report" aria-label="Metadata check" hidden>
-              <p id="metadata-status" role="status"></p>
-              <ul id="metadata-removed" hidden></ul>
-              <p id="metadata-note" hidden></p>
-            </section>
             <div class="share-options">
               <label for="expiry">Link expires
                 <select id="expiry">
@@ -139,7 +143,7 @@
       <ol class="steps" role="list">
         <li>
           <span class="icon-tile glyph glyph-file" aria-hidden="true"></span>
-          <h3>Choose a file</h3>
+          <h3>Choose files</h3>
           <p>Review the metadata check and set when your link expires.</p>
         </li>
         <li>

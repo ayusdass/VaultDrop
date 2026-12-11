@@ -8,11 +8,11 @@ const IV_PREFIX_OFFSET = 12;
 const KEY_BYTES = 32;
 const TAG_BYTES = 16;
 const MANIFEST_BYTES = 4096;
-const CHUNK_BYTES = 5_000_000;
+export const CHUNK_BYTES = 5_000_000;
 const MANIFEST = 0;
 const DATA = 1;
 
-function chunkCount(size) {
+export function chunkCount(size) {
   return Math.max(1, Math.ceil(size / CHUNK_BYTES));
 }
 
@@ -97,17 +97,22 @@ function readManifest(manifest) {
   return details;
 }
 
-export async function prepareUpload(file, options = {}) {
-  const manifest = makeManifest(file, options);
+export async function createShareKey(password) {
   const rawKey = crypto.getRandomValues(new Uint8Array(KEY_BYTES));
   let fragment;
   let key;
   try {
-    fragment = options.password ? await wrapFileKey(rawKey, options.password) : "#" + encodeFragmentBytes(rawKey);
+    fragment = password ? await wrapFileKey(rawKey, password) : "#" + encodeFragmentBytes(rawKey);
     key = await crypto.subtle.importKey("raw", rawKey, "AES-GCM", false, ["encrypt"]);
   } finally {
     rawKey.fill(0);
   }
+  return {key, fragment};
+}
+
+export async function prepareUpload(file, options = {}) {
+  const manifest = makeManifest(file, options);
+  const {key, fragment} = await createShareKey(options.password);
   const header = makeHeader(file.size);
   const total = chunkCount(file.size);
 

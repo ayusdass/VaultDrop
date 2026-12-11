@@ -1,3 +1,4 @@
+import {ciphertextSize, prepareBundle} from "./bundle.mjs";
 import {prepareUpload} from "./crypto.mjs";
 
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -77,14 +78,17 @@ function sendPart(path, token, part, onProgress) {
   });
 }
 
-export async function uploadFile(file, {expiryHours, downloadLimit, viewOnly, recipientLabel, password, turnstileToken, onPause, onStage, onProgress}) {
-  const {fragment, parts} = await prepareUpload(file, {viewOnly, recipientLabel, password});
+export async function uploadFile(file, {expiryHours, downloadLimit, viewOnly, recipientLabel, password, turnstileToken, onPause, onStage, onProgress, onFileProgress}) {
+  const single = file.items ? null : await prepareUpload(file, {viewOnly, recipientLabel, password});
+  const sizes = file.items
+    ? {member_sizes: file.items.map(item => ciphertextSize(item.file))}
+    : {file_size: file.size};
   onStage("Starting upload…");
   const session = await retry(() => jsonRequest("/api/uploads", {
     method: "POST",
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({
-      file_size: file.size, expiry_hours: expiryHours, download_limit: downloadLimit, view_only: viewOnly, turnstile_token: turnstileToken,
+      ...sizes, expiry_hours: expiryHours, download_limit: downloadLimit, view_only: viewOnly, turnstile_token: turnstileToken,
     }),
   }), onPause);
   const {upload_id: id, upload_token: token, manage_token: manageToken} = session;
@@ -93,6 +97,7 @@ export async function uploadFile(file, {expiryHours, downloadLimit, viewOnly, re
     throw new Error("Invalid upload session.");
   }
 
+  const {fragment, parts} = single ?? await prepareBundle(file.items, id, session.member_ids, password);
   const sessionPath = `/api/uploads/${id}`;
   const headers = {Authorization: `Bearer ${token}`};
   let uploadedBytes = 0;
@@ -111,8 +116,10 @@ export async function uploadFile(file, {expiryHours, downloadLimit, viewOnly, re
       await sendPart(`${sessionPath}/parts/${part.index}`, token, part, (bytes, speed) => {
         lastSpeed = speed;
         onProgress(uploadedBytes + bytes, speed);
+        if (part.position !== undefined) onFileProgress?.(part.position, part.start + bytes, false);
       });
     }, onPause);
+    if (part.position !== undefined) onFileProgress?.(part.position, part.start + part.plainBytes, true);
     uploadedBytes += part.plainBytes;
     onProgress(uploadedBytes, lastSpeed);
   }

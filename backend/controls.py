@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 
 from .access import record_access
 from .auth import FILE_ID_PATTERN, bearer_hash, token_hash
-from .envelope import ENVELOPE_VERSION, part_key
-from .models import AccessEvent, DownloadLease, ShareManagement, SharedFile
+from .envelope import BUNDLE_VERSION, ENVELOPE_VERSION, part_key
+from .models import AccessEvent, BundleClaim, DownloadLease, ShareManagement, SharedFile
 
 manage_router = APIRouter(prefix="/api/manage")
 log = logging.getLogger(__name__)
@@ -23,7 +23,7 @@ LOG_PAGE_SIZE = 50
 
 def available_now():
     return and_(
-        SharedFile.envelope_version == ENVELOPE_VERSION,
+        SharedFile.envelope_version.in_((ENVELOPE_VERSION, BUNDLE_VERSION)),
         SharedFile.revoked_at.is_(None),
         or_(SharedFile.expires_at.is_(None), SharedFile.expires_at > func.clock_timestamp()),
         or_(SharedFile.download_limit.is_(None), SharedFile.downloads_used < SharedFile.download_limit),
@@ -39,7 +39,8 @@ def published_share(request: Request, file_id: str, *, viewed: bool = False) -> 
         return None
     with request.app.state.sessions(expire_on_commit=False) as db, db.begin():
         share = db.scalar(select(SharedFile).where(SharedFile.id == file_id, available_now()))
-        if share is not None and viewed and not share.view_only and share.download_limit is not None:
+        if (share is not None and viewed and share.envelope_version == ENVELOPE_VERSION
+                and not share.view_only and share.download_limit is not None):
             record_access(db, request, share.id, "viewed")
         return share
 
@@ -57,7 +58,8 @@ def admit_download(request: Request, file_id: str, *, view_only: bool = False, s
             # update. Only the successful UPDATE can grant a download and a lease.
             share = db.scalars(
                 update(SharedFile)
-                .where(SharedFile.id == file_id, available_now(), SharedFile.view_only == view_only)
+                .where(SharedFile.id == file_id, available_now(), SharedFile.view_only == view_only,
+                       SharedFile.envelope_version == ENVELOPE_VERSION)
                 .values(downloads_used=case(
                     (SharedFile.download_limit.is_(None), SharedFile.downloads_used),
                     else_=SharedFile.downloads_used + 1,
@@ -131,6 +133,12 @@ def manage_details(request: Request, file_id: str, offset: Annotated[int, Query(
             select(SharedFile, available_now().label("available")).where(SharedFile.id == file_id)
         ).one_or_none()
         share, available = result if result else (None, False)
+        bundle = share is not None and share.envelope_version == BUNDLE_VERSION
+        active_claim = bundle and share.revoked_at is None and db.scalar(select(
+            select(BundleClaim).where(
+                BundleClaim.file_id == file_id, BundleClaim.expires_at > func.clock_timestamp(),
+            ).exists()
+        ))
         events = db.scalars(
             select(AccessEvent)
             .where(AccessEvent.file_id == file_id)
@@ -140,6 +148,8 @@ def manage_details(request: Request, file_id: str, offset: Annotated[int, Query(
         ).all()
         return {
             "available": available,
+            "bundle": bundle,
+            "active_claim": active_claim,
             "view_only": share.view_only if share is not None else None,
             "expires_at": share.expires_at if share is not None else None,
             "downloads_used": share.downloads_used if share is not None else None,

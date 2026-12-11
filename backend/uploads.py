@@ -13,7 +13,10 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 
 from .auth import FILE_ID_PATTERN, bearer_hash, token_hash
-from .envelope import ENVELOPE_VERSION, chunk_count, envelope_size, part_key, part_size, read_file_size
+from .envelope import (
+    BUNDLE_MANIFEST_BYTES, BUNDLE_VERSION, ENVELOPE_VERSION, bundle_part_size, chunk_count,
+    envelope_size, member_chunks, member_size, part_key, part_size, read_file_size,
+)
 from .security import reserve_upload
 from .turnstile import verify_turnstile
 from .models import ShareManagement, SharedFile, UploadSession
@@ -25,7 +28,8 @@ MAX_VIEW_BYTES = 32 * 1024 * 1024
 
 class CreateUpload(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
-    file_size: int
+    file_size: int | None = Field(None, ge=0)
+    member_sizes: list[int] | None = Field(None, min_length=2, max_length=20)
     expiry_hours: int = 24
     download_limit: int = Field(1, ge=1, le=100)
     view_only: bool = False
@@ -39,11 +43,17 @@ class UploadStatus(BaseModel):
     completed: bool
 
 
+def data_parts(upload: UploadSession) -> int:
+    if upload.bundle:
+        return sum(member_chunks(item["bytes"]) for item in upload.bundle)
+    return chunk_count(upload.file_size)
+
+
 def session_status(upload: UploadSession) -> UploadStatus:
     return UploadStatus(
         upload_id=upload.id,
         received_parts=upload.received_parts,
-        total_parts=1 + chunk_count(upload.file_size),
+        total_parts=1 + data_parts(upload),
         completed=upload.completed,
     )
 
@@ -87,24 +97,38 @@ def create_session(request: Request, options: CreateUpload) -> dict:
     upload_id = secrets.token_hex(16)
     token = secrets.token_urlsafe(32)
     manage_token = secrets.token_urlsafe(32)
+    layout = None
+    if options.member_sizes:
+        layout = [{"id": secrets.token_hex(16), "bytes": size} for size in options.member_sizes]
+        # V2 keeps only the sum of the encrypted member lengths here. V1
+        # retains its original file_size semantics for compatibility.
+        size = sum(options.member_sizes)
+        required = BUNDLE_MANIFEST_BYTES + size
+    else:
+        size = options.file_size
+        required = envelope_size(size)
     with request.app.state.sessions.begin() as db:
-        reserve_upload(db, request, options.file_size)
-        db.add(UploadSession(
+        reserve_upload(db, request, required)
+        upload = UploadSession(
             id=upload_id,
             token_hash=token_hash(token),
             manage_token_hash=token_hash(manage_token),
-            file_size=options.file_size,
+            file_size=size,
+            bundle=layout,
             expiry_hours=options.expiry_hours,
             download_limit=options.download_limit,
             view_only=options.view_only,
             received_parts=0,
             completed=False,
-        ))
+        )
+        count = data_parts(upload)
+        db.add(upload)
     return {
         "upload_id": upload_id,
         "upload_token": token,
         "manage_token": manage_token,
-        "total_parts": 1 + chunk_count(options.file_size),
+        "total_parts": 1 + count,
+        **({"member_ids": [item["id"] for item in layout]} if layout else {}),
     }
 
 
@@ -112,18 +136,22 @@ def create_session(request: Request, options: CreateUpload) -> dict:
 async def start_upload(request: Request):
     if content_type(request) != "application/json":
         raise HTTPException(415, "Send the file size as JSON.")
-    body = await read_body(request, 2350)
+    body = await read_body(request, 2800)
     try:
         load = CreateUpload.model_validate_json(body)
     except ValidationError:
         raise HTTPException(400, "Send a valid file size.") from None
     if load.expiry_hours not in (1, 24, 168):
         raise HTTPException(400, "Invalid expiry option.")
-    if load.file_size < 0:
-        raise HTTPException(400, "Invalid file size.")
-    if load.file_size > request.app.state.settings.max_file_bytes:
+    if (load.member_sizes is None) == (load.file_size is None) or (load.member_sizes and load.view_only):
+        raise HTTPException(400, "Choose one file or a normal multi-file share.")
+    try:
+        size = sum(map(member_size, load.member_sizes)) if load.member_sizes else load.file_size
+    except ValueError:
+        raise HTTPException(400, "Invalid encrypted member length.") from None
+    if size > request.app.state.settings.max_file_bytes:
         raise HTTPException(413, "File exceeds the upload size limit.")
-    if load.view_only and load.file_size > MAX_VIEW_BYTES:
+    if load.view_only and size > MAX_VIEW_BYTES:
         raise HTTPException(413, "File exceeds the view-only size limit.")
     await run_in_threadpool(verify_turnstile, request, load.turnstile_token)
     return await run_in_threadpool(create_session, request, load)
@@ -136,16 +164,18 @@ def get_status(request: Request, upload_id: str) -> UploadStatus:
 
 
 def check_part(upload: UploadSession, index: int) -> None:
-    if not 0 <= index <= chunk_count(upload.file_size):
+    if not 0 <= index <= data_parts(upload):
         raise HTTPException(400, "Invalid part index.")
     if index > upload.received_parts:
         raise HTTPException(409, "Upload the earlier parts first.")
 
 
-def expected_part(request: Request, upload_id: str, index: int) -> tuple[int, int]:
+def expected_part(request: Request, upload_id: str, index: int) -> tuple[int | None, int]:
     with request.app.state.sessions() as db:
         upload = authenticate(db, request, upload_id)
         check_part(upload, index)
+        if upload.bundle:
+            return None, bundle_part_size(upload.bundle, index)
         return upload.file_size, part_size(upload.file_size, index)
 
 
@@ -174,7 +204,7 @@ async def put_part(request: Request, upload_id: str, part_index: int):
     if len(body) != length:
         raise HTTPException(400, "Encrypted part is incomplete.")
 
-    if part_index == 0:
+    if part_index == 0 and file_size is not None:
         try:
             if read_file_size(body) != file_size:
                 raise ValueError
@@ -189,15 +219,15 @@ async def put_part(request: Request, upload_id: str, part_index: int):
 def complete_upload(request: Request, upload_id: str):
     with request.app.state.sessions.begin() as db:
         upload = authenticate(db, request, upload_id, lock=True)
-        count = chunk_count(upload.file_size)
+        count = data_parts(upload)
         if upload.received_parts != count + 1:
             raise HTTPException(409, "Upload the remaining parts first.")
         if not upload.completed:
             controlled = upload.manage_token_hash is not None
             db.add(SharedFile(
                 id=upload.id,
-                size_bytes=envelope_size(upload.file_size),
-                envelope_version=ENVELOPE_VERSION,
+                size_bytes=(BUNDLE_MANIFEST_BYTES + upload.file_size if upload.bundle else envelope_size(upload.file_size)),
+                envelope_version=BUNDLE_VERSION if upload.bundle else ENVELOPE_VERSION,
                 chunk_count=count,
                 view_only=upload.view_only,
                 expires_at=func.clock_timestamp() + timedelta(hours=upload.expiry_hours) if controlled else None,

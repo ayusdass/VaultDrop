@@ -8,7 +8,7 @@ VaultDrop protects the uploaded file and its private metadata from a party who o
 
 | Asset | Where it goes | Protection |
 | --- | --- | --- |
-| File contents, original filename, MIME type, and recipient label | The sender and recipient browsers see the plaintext. R2 or local development storage receive encrypted records. | A fresh 256-bit AES-GCM key per file, unique 96-bit IVs, authenticated chunk index, count, and final flag. Metadata uses a separate authenticated record. |
+| File contents, names, MIME types, thumbnails and recipient label | The sender and recipient browsers see the plaintext. R2 or local development storage receive encrypted records. | A fresh 256-bit AES-GCM key per share, unique 96-bit IVs, authenticated chunk index, count, and final flag. Metadata uses a separate authenticated record. |
 | File key and optional password | The key or password-wrapped key is in the URL fragment. A password is entered locally. | The fragment is omitted from normal HTTP requests. Password wrapping uses AES-GCM with a PBKDF2-SHA256 key derived with a random 128-bit salt and 600,000 iterations. |
 | Share and manage capabilities | The public share ID is visible to VaultDrop. The manage token travels in an authorization header when the owner uses the manage page. | Random identifiers, hashed manage credentials, constant-time token comparison, scoped sessions, expiry, revocation, and no-referrer responses. |
 | Link metadata and access records | PostgreSQL tracks sizes, times, status, counters, limits, and delivery mode. Audit events contain time, country when known, coarse browser and device, and the action. | Certificate-verified database TLS in production, a restricted database role, token-gated audit access, and retention limits. Full IP addresses and raw user agents are excluded from the app's stored logs. |
@@ -24,6 +24,18 @@ VaultDrop protects the uploaded file and its private metadata from a party who o
 | A spammer, storage abuser, or concurrent downloader | Server-validated Turnstile, per-IP quota checks, and a global storage reservation limit constrain uploads. The database claims a download or view atomically. Cleanup retries retired and abandoned uploads. |
 | A malicious uploaded file | Supported formats are processed locally for metadata removal. The view-only renderer draws to a canvas and uses a self-hosted PDF parser. File delivery uses binary content types. CSP restricts script execution, and executable application assets are hash-pinned. |
 | A recipient who forwards a link or captures a view | Expiry, limits, revocation, and watermarks can reduce access or aid attribution. A watermark identifies the label the sender assigned. A viewer's identity remains unverified. |
+
+## Multi-file sessions
+
+**Encryption boundary.** The browser receives random 128-bit bundle and member IDs. Each share uses one fresh 256-bit key, optionally password-wrapped. A fixed 512 KiB padded manifest is encrypted using AES-GCM and bound to the format version, bundle ID and manifest domain. It authenticates the count and ordered member IDs, names, byte lengths, MIME types and optional raster thumbnails. The service sees opaque IDs, encrypted member lengths and object counts. Fixed tag overhead lets an observer infer individual plaintext lengths. File types and names are never sent as fields. Timing and sizes can support guesses.
+
+**Chunk substitution.** A 96-bit IV contains a zero word, the one-based member position and the zero-based chunk counter. The all-zero IV is reserved for the manifest. These counters are safe only with a new key for each new bundle. The browser creates one encryption iterator per key. Retries resubmit existing ciphertext, and restarting creates a new key. Each chunk authenticates its domain, bundle ID, random member ID, zero-based position, member size, chunk index, chunk count and final flag as additional data. The receiver rejects a chunk from the wrong file, position or share. The server validates sizes, enforces sequential writes, and reserves capacity including the manifest and tags.
+
+**Admission and abuse.** Opening the HTML page is free. Requesting the encrypted manifest runs one conditional PostgreSQL UPDATE and records the admission and one viewed event in the same transaction. A missing manifest rolls the transaction back. The app issues a random 256-bit token, stores only its SHA-256 hash and returns the token in a response header. The tab holds it in memory and sends it as a bearer credential only to VaultDrop. A successful admission is valid until the earlier of 15 minutes or link expiry. Revocation blocks new requests immediately. Repeated member reads and manifest retries check the claim, bundle scope, expiry and revocation without extending the deadline. The claim cannot be used as a single-file transfer lease. Rate limits apply to claims and individual chunk requests. Production delegates each read to a private, 60-second signed object URL.
+
+**Trade-offs.** A one-use link admits one session. It does not prove a person's identity or prevent copying a claim. A party with the public link ID can consume a use without a valid decryption key. A connection loss before the claim reaches the tab, a reload, or waiting too long can cost the recipient access. An issued storage URL can briefly outlive the session. The owner sees an opening event, not a list of files saved. Operators can still observe which encrypted objects were requested. Exhausted shares remain available to active claims until the deadline or revocation. A revoked or expired share can be cleaned up immediately.
+
+**Device boundary.** The sender creates thumbnails from the reviewed files. The file grid accepts only embedded JPEG previews, displays them via local blob URLs and inserts names with `textContent`. Only the multi-file receiver allows `blob:` in `img-src`. The browser checks all records before committing each save, and discards staged data on failure. A malicious sender can still mislabel a file, supply an unrelated preview or share harmful content. A saved file is plaintext. The operating system and any share-sheet destination the recipient chooses can access that file. The app cannot force it into Photos or verify that the recipient saved it.
 
 ## Limits and residual risks
 
@@ -42,6 +54,7 @@ VaultDrop protects the uploaded file and its private metadata from a party who o
 | Manage-token hash and access log | Seven days after the file is purged. |
 | Abuse reports | Thirty days, with a reason category and keyed reporter identifier. |
 | Rate and quota data | Short-lived minute and UTC-day counters, cleaned as their windows age out. |
+| Bundle claim hash | Up to 15 minutes of access, capped by link expiry. Cleanup removes expired claims and deletes related claims when a share is purged. |
 | Active transfer lease | Up to two minutes without renewal. Production R2 URLs are issued for 60 seconds. |
 
 These periods describe the app's cleanup policy. Hosting and storage providers can retain their own infrastructure logs or backups under their policies.

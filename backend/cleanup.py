@@ -10,7 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 
 from .envelope import part_key
-from .models import AbuseReport, DownloadLease, RateWindow, ShareManagement, SharedFile, UploadQuota, UploadSession
+from .models import AbuseReport, BundleClaim, DownloadLease, RateWindow, ShareManagement, SharedFile, UploadQuota, UploadSession
 from .security import utc_day
 from .storage.base import StorageError
 
@@ -29,9 +29,11 @@ def retired():
 
 
 def active_lease():
-    return exists().where(
-        DownloadLease.file_id == SharedFile.id,
-        DownloadLease.expires_at > func.clock_timestamp(),
+    return or_(
+        exists().where(DownloadLease.file_id == SharedFile.id, DownloadLease.expires_at > func.clock_timestamp()),
+        SharedFile.revoked_at.is_(None) & (SharedFile.expires_at > func.clock_timestamp()) & exists().where(
+            BundleClaim.file_id == SharedFile.id, BundleClaim.expires_at > func.clock_timestamp(),
+        ),
     )
 
 
@@ -82,6 +84,7 @@ def cleanup_once(sessions, storage) -> int:
         db.execute(delete(ShareManagement).where(
             ShareManagement.purged_at <= func.clock_timestamp() - AUDIT_RETENTION
         ))
+        db.execute(delete(BundleClaim).where(BundleClaim.expires_at <= func.clock_timestamp()))
         db.execute(delete(RateWindow).where(RateWindow.window < int(time() // 60) - 2))
         db.execute(delete(UploadQuota).where(UploadQuota.day < utc_day() - 1))
         db.execute(delete(AbuseReport).where(
