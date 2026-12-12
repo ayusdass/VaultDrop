@@ -725,6 +725,19 @@ def test_only_homepage_has_developer_links_and_opens_them_safely(client):
     browser, _, _ = client
     home = browser.get("/")
     assert home.headers["referrer-policy"] == "no-referrer"
+    header, = re.findall(r"<header\b[^>]*>.*?</header>", home.text, re.S)
+    navigation, = re.findall(r"<nav\b[^>]*>.*?</nav>", header, re.S)
+    how_link, privacy_link, source_link = ElementTree.fromstring(navigation).findall(".//a")
+    assert [(link.get("href"), link.text) for link in (how_link, privacy_link)] == [
+        ("#how-it-works", "How it works"),
+        ("#privacy", "Privacy"),
+    ]
+    assert source_link.get("href") == "https://github.com/ayusdass/vaultdrop"
+    assert source_link.get("aria-label") == "VaultDrop source code on GitHub"
+    icon = source_link.find("svg")
+    assert icon.get("aria-hidden") == "true"
+    assert icon.find("path").get("fill") == "currentColor"
+
     footer, = re.findall(r"<footer\b[^>]*>.*?</footer>", home.text, re.S)
     markup = ElementTree.fromstring(footer)
     links = markup.findall(".//a")
@@ -733,17 +746,22 @@ def test_only_homepage_has_developer_links_and_opens_them_safely(client):
         ("https://www.instagram.com/ayusdass?cnvx=MTE5Zzg5eGhremwxeQ==", "Ayus's Instagram profile"),
         ("https://github.com/ayusdass/vaultdrop", "View source on GitHub"),
     ]
-    for link in links:
+    for link in [source_link, *links]:
         assert link.get("target") == "_blank"
         assert set(link.get("rel").split()) == {"noopener", "noreferrer"}
     assert links[-1].text == "View source on GitHub"
     assert len(markup.findall(".//svg")) == 2
 
     file_id, _ = publish(browser)
-    for path, expected_status in ((f"/f/{file_id}", 200), (f"/manage/{file_id}", 200), ("/unavailable", 404)):
+    bundle_id, *_ = publish_bundle(browser)
+    for path, expected_status in (
+        (f"/f/{file_id}", 200), (f"/f/{bundle_id}", 200),
+        (f"/manage/{file_id}", 200), ("/unavailable", 404),
+    ):
         page = browser.get(path)
         assert page.status_code == expected_status
         assert "<footer" not in page.text
+        assert not re.search(r'<a\b[^>]*\bhref="(?:https?:)?//', page.text, re.I)
         assert page.headers["referrer-policy"] == "no-referrer"
 
 
