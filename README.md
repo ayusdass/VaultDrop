@@ -62,6 +62,8 @@ Expired, revoked, used-up, and unknown public links show the same unavailable pa
 
 ## Local setup on macOS
 
+Use your local PostgreSQL database for development. **Never use the production Neon database for experiments, local app runs, or automated tests.** Work on a branch from `develop` and release to `main` through a pull request. [Contributing guide](CONTRIBUTING.md)
+
 Install Python, PostgreSQL, and Node.js with Homebrew. Python 3.11 or newer works. Node.js is for the JavaScript tests.
 
 ```sh
@@ -153,9 +155,9 @@ postgresql+psycopg://vaultdrop_runtime:ENCODED_PASSWORD@EXTERNAL_HOST:5432/vault
 
 For production database URLs, VaultDrop resolves `sslrootcert=system` to the public CA bundle installed with `certifi`. This gives both the app and Alembic a trusted CA file even when psycopg cannot find the host's certificate store. Keep `sslmode=verify-full` so both the certificate and hostname are checked. For Neon, use the full hostname from the **Connect** dialog and keep `channel_binding=require`. If you use a private CA, set `sslrootcert` to the path of its CA file on the machine running VaultDrop or Alembic. [certifi CA bundle](https://pypi.org/project/certifi/) · [Neon TLS guide](https://neon.com/docs/connect/connect-securely)
 
-VaultDrop rejects an administrative runtime role at startup. On free Render, apply future migrations with the owner connection before pushing a release that needs them, and explicitly grant access to any new tables. Free web services skip pre-deploy commands. [Render deploy steps](https://render.com/docs/deploys)
+VaultDrop rejects an administrative runtime role at startup. On free Render, apply any required production migrations with the owner connection and grant `vaultdrop_runtime` the needed permissions on new tables before merging the release pull request into `main`. Free web services skip pre-deploy commands. [Render deploy steps](https://render.com/docs/deploys)
 
-#### Existing Neon deployments · run before pushing this update
+#### Neon migration example · multi-file sharing
 
 Migration `20261211_07` adds the nullable `upload_sessions.bundle` layout and the `bundle_claims` table. Existing single-file links need no conversion. The previous release can keep serving them while you migrate.
 
@@ -181,12 +183,12 @@ Migration `20261211_07` adds the nullable `upload_sessions.bundle` layout and th
 GRANT SELECT, INSERT, DELETE ON TABLE public.bundle_claims TO vaultdrop_runtime;
 ```
 
-4. Leave Render’s restricted `DATABASE_URL` unchanged. In GitHub Desktop, select VaultDrop → **main** → **History**, check the commit, then **Push origin**. Wait for checks and the Render deploy. Test with two non-sensitive images on a phone. If migration or grant fails, fix it before pushing. Never downgrade while bundles exist.
+4. Leave Render’s restricted `DATABASE_URL` unchanged. Finish the migration and grant before merging the release pull request into `main`. Wait for checks and the Render deploy. Test with two non-sensitive images on a phone. If the migration or grant fails, fix it before merging. Never downgrade while bundles exist.
 
 ### 2. Connect the GitHub repository
 
 1. Put the contents of this project directory at the root of your GitHub repository, then push the code. Check that GitHub Actions finishes successfully.
-2. In Render, choose **New → Blueprint** and connect that repository. Enter the real service origin, runtime `DATABASE_URL`, R2 credentials, and Turnstile keys when prompted. Generate `SECURITY_HMAC_KEY` with `openssl rand -hex 32`. Keep the scope of the R2 keys to the dedicated bucket.
+2. In Render, choose **New → Blueprint** and connect that repository. Use `main` as the live service’s linked branch. Enter the real service origin, runtime `DATABASE_URL`, R2 credentials, and Turnstile keys when prompted. Generate `SECURITY_HMAC_KEY` with `openssl rand -hex 32`. Keep the scope of the R2 keys to the dedicated bucket.
 3. Copy the public HTTPS URL from your Render service. In **Render → VaultDrop → Environment**, set `APP_ORIGIN` to that exact URL with no trailing slash, for example `https://vaultdrop-example.onrender.com`. In **Cloudflare → Turnstile → your widget's settings**, add the hostname from that same URL under **Hostname Management**, for example `vaultdrop-example.onrender.com`. Enter just the hostname in Turnstile, without `https://` or a path. If the URL changes, update both settings and the R2 allowed origin. [Deploy a Render Blueprint](https://render.com/docs/infrastructure-as-code) · [Turnstile hostname management](https://developers.cloudflare.com/turnstile/additional-configuration/hostname-management/)
 4. Set the optional GeoLite2 environment variables if you want country lookup.
 
@@ -234,14 +236,24 @@ Render forwards visitor addresses in `X-Forwarded-For`. For per-visitor quotas a
 
 ## Run the checks
 
-Export `VAULTDROP_TEST_DATABASE_URL` for the separate local test database. Its user needs permission to create disposable schemas. The tests use local storage and simulated R2 operations. CI runs the Python tests on PostgreSQL 18, the JavaScript tests, and a strict dependency audit on each push.
+The local app uses the `vaultdrop` database on your Mac. Use the separate local `vaultdrop_test` database for automated checks. The Python tests create and remove temporary schemas there, use local storage, and simulate R2. Keep the test URL on `127.0.0.1`. Use only synthetic files for experiments.
+
+Activate your virtual environment and replace `replace_me` with your percent-encoded local database password. This block uses the local test database for both the Python tests and the migration check. Its environment settings expire when the block ends.
 
 ```sh
-export VAULTDROP_TEST_DATABASE_URL='postgresql+psycopg://vaultdrop:replace_me@127.0.0.1:5432/vaultdrop_test'
-python -m pytest -q
-node --test tests/*.test.mjs
-python -m alembic check
+(
+  unset DATABASE_MIGRATION_URL
+  export APP_ENV=development PYTHON_DOTENV_DISABLED=1
+  export DATABASE_URL='postgresql+psycopg://vaultdrop:replace_me@127.0.0.1:5432/vaultdrop_test'
+  export VAULTDROP_TEST_DATABASE_URL="$DATABASE_URL"
+  python -m pytest -q &&
+  python -m alembic upgrade head &&
+  python -m alembic check &&
+  node --test tests/*.test.mjs
+)
 ```
+
+GitHub Actions runs the Python tests and migrations on disposable PostgreSQL 18, the JavaScript tests, and `pip-audit` on every branch push and pull request targeting `main`. The checks use their own test database.
 
 For the browser test page, serve the fixtures and frontend assets on loopback from the project root.
 
