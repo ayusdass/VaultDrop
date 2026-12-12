@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Abuse reports · VaultDrop</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon.png">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/static/brand/favicon.svg">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script type="module" src="/static/admin.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="site-shell header-inner">
+      <a class="wordmark" href="/">
+        <img src="/static/brand/vaultdrop-icon.svg" alt="" width="32" height="32">
+        <span><span class="wordmark-vault">Vault</span><span class="wordmark-drop">Drop</span></span>
+      </a>
+    </div>
+  </header>
+  <main id="main" class="scene" tabindex="-1">
+    <span class="icon-tile scene-icon glyph glyph-lock" aria-hidden="true"></span>
+    <h1>Abuse reports</h1>
+    <p class="notice">Operator view. Reports are kept for 30 days.</p>
+    <section class="panel" aria-label="Abuse reports">
+      <form id="sign-in" class="share-options">
+        <label for="token">Admin token
+          <input id="token" type="password" autocomplete="off" required pattern="[A-Za-z0-9_\-]{43}">
+        </label>
+        <div class="link-row"><button type="submit">Show reports</button></div>
+      </form>
+      <p id="status" class="status" role="status"></p>
+      <div id="controls" hidden>
+        <div class="link-row"><button id="refresh" class="secondary" type="button">Refresh</button></div>
+        <p id="empty" hidden>No abuse reports.</p>
+        <div id="report-table" class="table-scroll" role="region" aria-label="Reported shares" tabindex="0" hidden>
+          <table>
+            <thead>
+              <tr><th scope="col">Share</th><th scope="col">Reports</th><th scope="col">Reasons</th><th scope="col">Last report</th><th scope="col">State</th><th scope="col"><span class="visually-hidden">Action</span></th></tr>
+            </thead>
+            <tbody id="reports"></tbody>
+          </table>
+        </div>
+      </div>
+      <noscript>Enable JavaScript to review reports.</noscript>
+    </section>
+  </main>
+</body>
+</html>

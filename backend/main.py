@@ -18,6 +18,7 @@ from sqlalchemy.orm import sessionmaker
 from starlette.concurrency import run_in_threadpool
 from starlette.types import Receive, Scope, Send
 
+from .admin import router as admin_router
 from .bundles import router as bundles_router
 from .cleanup import cleanup_loop
 from .config import ROOT, Settings
@@ -139,6 +140,7 @@ app.include_router(uploads_router)
 app.include_router(bundles_router)
 app.include_router(manage_router)
 app.include_router(reports_router)
+app.include_router(admin_router)
 app.include_router(transfers_router)
 app.mount("/static", IntegrityStaticFiles(directory=FRONTEND / "static"), name="static")
 
@@ -257,6 +259,11 @@ def share_page(file_id: str, request: Request):
         return unavailable_page()
     request.state.bundle_page = share.envelope_version == BUNDLE_VERSION
     return page("download.html", delivery="bundle" if request.state.bundle_page else "single")
+
+
+@app.get("/admin", include_in_schema=False)
+def admin_page():
+    return page("admin.html")
 
 
 @app.get("/manage/{file_id}", include_in_schema=False)

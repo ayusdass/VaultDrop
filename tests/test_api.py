@@ -581,6 +581,44 @@ def test_report_accepts_only_known_fields_and_deduplicates_without_storing_ips(c
         assert len(report.reporter) == 32
 
 
+def test_admin_lists_reports_and_revokes_the_reported_share(client, monkeypatch):
+    from dataclasses import replace
+
+    browser, _, _ = client
+    file_id, _ = publish(browser)
+    quiet_id, _ = publish(browser)
+    from backend.models import AbuseReport
+
+    assert browser.post("/api/reports", json={"file_id": file_id, "reason": "spam"}).status_code == 202
+    with app.state.sessions.begin() as db:  # A second reporter from another network.
+        db.add(AbuseReport(id=secrets.token_hex(16), file_id=file_id, reporter=bytes(32), day=0, reason="malware"))
+    reports, revoke = "/api/admin/reports", f"/api/admin/shares/{file_id}/revoke"
+    token = secrets.token_urlsafe(32)
+    auth = {"Authorization": f"Bearer {token}"}
+
+    # Disabled until ADMIN_TOKEN_SHA256 is configured, and then only the token works.
+    assert browser.get(reports, headers=auth).status_code == 404
+    monkeypatch.setattr(app.state, "settings",
+                        replace(app.state.settings, admin_token_hash=sha256(token.encode()).digest()))
+    for headers in ({}, {"Authorization": "Bearer " + secrets.token_urlsafe(32)}):
+        assert browser.get(reports, headers=headers).status_code == 404
+        assert browser.post(revoke, headers=headers).status_code == 404
+    assert browser.get(f"/f/{file_id}").status_code == 200
+
+    listed = browser.get(reports, headers=auth).json()["shares"]
+    assert [(s["file_id"], s["reports"], s["reasons"], s["state"]) for s in listed] == [
+        (file_id, 2, ["malware", "spam"], "available"),
+    ]
+    assert browser.post(revoke, headers={**auth, "Origin": "https://example.org"}).status_code == 403
+    assert browser.post(revoke, headers=auth).status_code == 204
+    assert browser.post(revoke, headers=auth).status_code == 204
+    assert browser.get(f"/f/{file_id}").status_code == 404
+    assert browser.get(f"/f/{quiet_id}").status_code == 200
+    assert browser.get(reports, headers=auth).json()["shares"][0]["state"] == "revoked"
+    assert browser.post("/api/admin/shares/not-an-id/revoke", headers=auth).status_code == 404
+    assert "Abuse reports" in browser.get("/admin").text
+
+
 def test_production_issues_signed_parts_and_blocks_new_urls_after_revoke(client, monkeypatch):
     from dataclasses import replace
     from urllib.parse import urlsplit
