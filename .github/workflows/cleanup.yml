@@ -4,7 +4,8 @@ name: VaultDrop cleanup
 # This job deletes retired ciphertext from R2 on a schedule, whether or not the app is awake.
 on:
   schedule:
-    - cron: "*/30 * * * *"
+    # Off the :00/:30 marks, which GitHub busies and may skip; editing this line also re-registers the schedule.
+    - cron: "13,43 * * * *"
   workflow_dispatch:
 
 permissions:
