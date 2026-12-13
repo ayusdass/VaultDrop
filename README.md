@@ -265,6 +265,14 @@ Activate your virtual environment and replace `replace_me` with your percent-enc
 
 GitHub Actions runs the Python tests and migrations on disposable PostgreSQL 18, the JavaScript tests, and `pip-audit` on every branch push and pull request targeting `main`. The checks use their own test database.
 
+The Playwright end-to-end test uploads a synthetic file through the home page, decrypts it from a one-time link, and checks that the link is refused on second use. Run it with the same environment as above after `python -m alembic upgrade head`. It starts the app on `127.0.0.1:8000`, or reuses one that is already running there.
+
+```sh
+npm ci
+npx playwright install chromium
+npx playwright test
+```
+
 For the browser test page, serve the fixtures and frontend assets on loopback from the project root.
 
 ```sh
