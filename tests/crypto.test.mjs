@@ -174,3 +174,29 @@ test("the stream yields authenticated chunks before reading the final record", a
   await assert.rejects(() => download.chunks.next(), EncryptedFileError);
   assert.equal(stream.locked, false);
 });
+
+test("round-trips a secret note and marks it in the encrypted metadata", async () => {
+  const text = "Wi-Fi: hunter2\nDoor code: 4821 ✓";
+  const {ciphertext, fragment} = await encryptNote(text);
+  const bytes = Buffer.from(await ciphertext.arrayBuffer());
+  assert.equal(bytes.includes(Buffer.from("hunter2")), false);
+  const result = await decryptFile(fragmentedStream(bytes), await importShareKey(fragment));
+  assert.deepEqual(result.metadata, {name: "note.txt", mimeType: "text/plain", note: true});
+  assert.equal(await result.file.text(), text);
+});
+
+test("refuses notes that are too large, the wrong type, or view-only", async () => {
+  const big = new File(["x".repeat(40_001)], "note.txt", {type: "text/plain"});
+  await assert.rejects(prepareUpload(big, {note: true}), /Invalid secret note/);
+  const html = new File(["<b>hi</b>"], "note.html", {type: "text/html"});
+  await assert.rejects(prepareUpload(html, {note: true}), /Invalid secret note/);
+  const plain = new File(["x"], "note.txt", {type: "text/plain"});
+  await assert.rejects(prepareUpload(plain, {note: true, viewOnly: true, recipientLabel: "a"}), /Invalid secret note/);
+});
+
+async function encryptNote(text) {
+  const {fragment, parts} = await prepareUpload(new File([text], "note.txt", {type: "text/plain"}), {note: true});
+  const bodies = [];
+  for await (const part of parts) bodies.push(part.body);
+  return {fragment, ciphertext: new Blob(bodies)};
+}

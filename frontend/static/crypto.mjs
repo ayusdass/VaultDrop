@@ -1,5 +1,5 @@
 import {decodeFragmentBytes, encodeFragmentBytes, isPasswordLink, unwrapFileKey, wrapFileKey} from "./password.mjs";
-import {normalizeRecipient, VIEW_MAX_BYTES, VIEW_TYPES} from "./file-types.mjs";
+import {NOTE_MAX_BYTES, NOTE_TYPE, normalizeRecipient, VIEW_MAX_BYTES, VIEW_TYPES} from "./file-types.mjs";
 
 // This framing is shared with backend/envelope.py. Integers are big-endian.
 const MAGIC = new Uint8Array([0x56, 0x44, 0x50, 1]);
@@ -62,8 +62,12 @@ export async function importShareKey(fragment, password) {
   }
 }
 
-function makeManifest(file, {viewOnly = false, recipientLabel} = {}) {
+function makeManifest(file, {viewOnly = false, recipientLabel, note = false} = {}) {
   const details = {name: file.name, mimeType: file.type};
+  if (note) {
+    if (viewOnly || file.type !== NOTE_TYPE || file.size > NOTE_MAX_BYTES) throw new Error("Invalid secret note.");
+    details.note = true;
+  }
   if (viewOnly) {
     if (!VIEW_TYPES.has(file.type) || file.size > VIEW_MAX_BYTES) throw new Error("File cannot use view-only mode.");
     Object.assign(details, {viewOnly: true, recipientLabel: normalizeRecipient(recipientLabel)});
@@ -87,6 +91,13 @@ function readManifest(manifest) {
     throw new Error("Invalid file metadata.");
   }
   const details = {name: metadata.name, mimeType: metadata.mimeType};
+  if (metadata.note === true) {
+    if (metadata.mimeType !== NOTE_TYPE || metadata.viewOnly !== undefined || metadata.recipientLabel !== undefined) {
+      throw new Error("Invalid secret note.");
+    }
+    return {...details, note: true};
+  }
+  if (metadata.note !== undefined) throw new Error("Invalid file delivery mode.");
   if (metadata.viewOnly === true) {
     if (!VIEW_TYPES.has(metadata.mimeType)) throw new Error("Invalid view-only file type.");
     return {...details, viewOnly: true, recipientLabel: normalizeRecipient(metadata.recipientLabel)};
@@ -188,6 +199,7 @@ export async function openEncryptedFile(stream, key) {
       recordParams(header, MANIFEST, 0, total, false), key, await readExactly(MANIFEST_BYTES + TAG_BYTES),
     );
     const metadata = readManifest(manifest);
+    if (metadata.note && size > NOTE_MAX_BYTES) throw new EncryptedFileError("Secret note is too large.");
 
     async function* chunks() {
       let complete = false;

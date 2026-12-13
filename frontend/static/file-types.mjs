@@ -3,6 +3,10 @@ import {ascii} from "./metadata-fields.mjs";
 export const MAX_FILES = 20;
 export const PDF_TYPE = "application/pdf";
 export const VIEW_MAX_BYTES = 32 * 1024 * 1024;
+export const NOTE_MAX_CHARS = 10_000;
+// UTF-8 uses at most 4 bytes for one character.
+export const NOTE_MAX_BYTES = NOTE_MAX_CHARS * 4;
+export const NOTE_TYPE = "text/plain";
 export const VIEW_TYPES = new Set([
   PDF_TYPE, "image/jpeg", "image/png", "image/webp", "image/gif", "image/bmp", "image/avif",
 ]);
