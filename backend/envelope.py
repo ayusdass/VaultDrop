@@ -71,3 +71,9 @@ def bundle_part_size(layout: list[dict], index: int) -> int:
         if first <= index < first + count:
             return min(FULL_RECORD, item["bytes"] - (index - first) * FULL_RECORD)
     raise ValueError("Invalid bundle part.")
+
+
+def approximate_file_bytes(stored_bytes: int, version: int) -> int:
+    """Stored ciphertext minus fixed framing; GCM tags add at most 16 bytes per 5 MB."""
+    framing = BUNDLE_MANIFEST_BYTES if version == BUNDLE_VERSION else METADATA_PART_BYTES
+    return max(0, stored_bytes - framing)

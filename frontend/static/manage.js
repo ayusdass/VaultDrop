@@ -12,6 +12,12 @@ const shareState = document.querySelector("#share-state");
 const date = new Intl.DateTimeFormat(undefined, {dateStyle: "medium", timeStyle: "long"});
 let offset = null;
 
+function formatBytes(bytes) {
+  if (bytes < 1000) return `${bytes} B`;
+  const [unit, label] = bytes < 1e6 ? [1e3, "KB"] : bytes < 1e9 ? [1e6, "MB"] : [1e9, "GB"];
+  return `${Number((bytes / unit).toFixed(1))} ${label}`;
+}
+
 window.addEventListener("hashchange", () => window.location.reload());
 
 if (id && /^[A-Za-z0-9_-]{43}$/.test(token)) {
@@ -28,8 +34,14 @@ if (id && /^[A-Za-z0-9_-]{43}$/.test(token)) {
     if (!response.ok) throw new Error("Could not load the activity log.");
     const details = await response.json();
     const unit = details.bundle ? "sessions" : details.view_only ? "views" : "downloads";
+    const facts = [`Expires ${date.format(new Date(details.expires_at))}`];
+    if (details.size_bytes != null) facts.push(`About ${formatBytes(details.size_bytes)}`);
+    if (details.download_limit != null) {
+      const left = details.download_limit - details.downloads_used;
+      facts.push(`${details.downloads_used} of ${details.download_limit} ${unit} used, ${left} left`);
+    }
     shareState.textContent = details.available
-      ? `Expires ${date.format(new Date(details.expires_at))} · ${details.downloads_used} of ${details.download_limit} ${unit} used`
+      ? facts.join(" · ")
       : details.active_claim ? "No new sessions left. You can still revoke active access."
         : "This share link is no longer available.";
     if (start === 0) events.replaceChildren();
