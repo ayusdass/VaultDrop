@@ -27,7 +27,7 @@ Version 2.0: [watch the walkthrough](docs/vaultdrop-v2-demo.mp4), see the [scrol
 - **Resumable transfers.** Uploads use 5 MB chunks and resume after a dropped connection while the sender keeps the tab open. The default total size limit is 500 MB. Recipients decrypt one chunk at a time. Compatible browsers save directly to disk. Other browsers use an in-memory fallback up to 32 MiB.
 - **Sharing controls.** Links expire after one hour, one day, or seven days. A limit of 1–100 controls downloads, views, or multi-file sessions. The default is 1. A private manage link lets the sender revoke the share and view a country-level access log.
 - **View-only sharing.** A single compatible image or PDF displays on a canvas with the recipient label and UTC date. The viewer caps source files at 32 MiB and shows a still frame for animated images.
-- **Secret notes.** Switch to **Note** to share an encrypted message that can be read once. The link stops working and the note is deleted after it is opened.
+- **Secret notes.** Switch to **Note** to share an encrypted message. Choose how many times it can be read (once by default). When the reads run out, the link stops working and the note is deleted.
 - **My shares.** Optionally keep a list of your shares and their manage links in this browser, encrypted with a non-extractable key. Nothing extra is sent to the server.
 - **Download alerts.** Optionally get an email (Brevo) or webhook call when a share is downloaded or opened. See [Optional download notifications](#optional-download-notifications).
 - **Policy pages.** `/privacy`, `/terms` and `/abuse` explain what the server keeps and how to report a share.

@@ -125,6 +125,11 @@ function updateViewOptions() {
   recipientSettings.hidden = !enabled;
   recipient.disabled = !enabled;
   recipient.required = enabled;
+  if (noteToggle.checked) {
+    limitLabel.textContent = "Reads allowed";
+    limitNote.textContent = "With 1, only the first person to open the link can read the note.";
+    return;
+  }
   if (selected.length > 1) {
     limitLabel.textContent = "Sessions allowed";
     limitNote.textContent = "Each session gives up to 15 minutes to save files. With 1, only the first session can open the link.";
@@ -138,16 +143,15 @@ function updateViewOptions() {
 
 viewOnlyToggle.addEventListener("change", updateViewOptions);
 
-// CSS shows the fields for the chosen mode. A note always burns after one read.
+// CSS shows the fields for the chosen mode.
 function syncMode() {
-  limit.disabled = noteToggle.checked;
+  updateViewOptions();
   uploadButton.disabled = noteToggle.checked ? !noteText.value.trim() : !approvedFile;
 }
 for (const radio of form.elements.mode) radio.addEventListener("change", syncMode);
 noteText.addEventListener("input", () => {
   if (noteToggle.checked) uploadButton.disabled = !noteText.value.trim();
 });
-syncMode(); // The browser may restore the Note choice on back navigation.
 recipient.addEventListener("input", () => recipient.setCustomValidity(""));
 
 function displayProgress(percent, speed) {
@@ -172,6 +176,7 @@ const selectionError = document.querySelector("#selection-error");
 const total = document.querySelector("#selection-total");
 const maxBytes = Number(fileInput.dataset.maxBytes);
 let selected = [];
+syncMode(); // The browser may restore the Note choice on back navigation.
 
 function formatSize(bytes) {
   if (bytes < 1000) return `${bytes} B`;
@@ -399,7 +404,7 @@ form.addEventListener("submit", async (event) => {
   try {
     const {id, fragment, manageToken} = await uploadFile(file, {
       expiryHours: Number(expiry.value),
-      downloadLimit: note ? 1 : limit.valueAsNumber,
+      downloadLimit: limit.valueAsNumber,
       viewOnly,
       note,
       recipientLabel,
@@ -431,8 +436,9 @@ form.addEventListener("submit", async (event) => {
     owner.hash = manageToken;
     manageLink.href = owner.href;
     manageLink.textContent = owner.href;
+    const reads = limit.valueAsNumber;
     shareNote.textContent = note
-      ? "Anyone with the full link can read the note once. After that the link stops working and the note is deleted."
+      ? `Anyone with the full link can read the note. After ${reads === 1 ? "the first read" : `${reads} reads in total`}, the link stops working and the note is deleted.`
       : viewOnly
       ? "Anyone with the full link can open the watermarked view. Share it only with the intended recipient."
       : file.items ? "Opening the file list uses one session. Keep the tab open while saving files."
@@ -445,8 +451,9 @@ form.addEventListener("submit", async (event) => {
         ? `${file.items[0].file.name}${file.items.length > 1 ? ` and ${file.items.length - 1} more` : ""}`
         : file.name;
       const now = Date.now();
+      const unit = note ? "read" : file.items ? "session" : viewOnly ? "view" : "download";
       await myShares.add({id, token: manageToken, name, size: file.size, createdAt: now,
-        expiresAt: now + Number(expiry.value) * 3_600_000})
+        expiresAt: now + Number(expiry.value) * 3_600_000, limit: limit.valueAsNumber, unit})
         .then(showMyShares, () => { status.textContent = "The share was created but could not be saved to My shares."; });
     }
     drawQr(link.href);
@@ -551,6 +558,10 @@ function showMyShares(entries) {
     name.textContent = entry.name;
     const facts = document.createElement("small");
     facts.textContent = `${formatSize(entry.size)} · Created ${shareDate.format(entry.createdAt)} · Expires ${shareDate.format(entry.expiresAt)}`;
+    // Entries saved before limits were stored have no limit.
+    if (Number.isInteger(entry.limit) && /^[a-z]+$/.test(entry.unit ?? "")) {
+      facts.textContent += ` · ${entry.limit} ${entry.unit}${entry.limit === 1 ? "" : "s"} allowed`;
+    }
     const manage = document.createElement("a");
     manage.className = "button secondary";
     // Built from the stored id and token so a stored value can never become another URL.
