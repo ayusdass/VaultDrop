@@ -374,6 +374,58 @@ button.danger { background: var(--surface); color: var(--error); border-color: v
 button.danger:not(:disabled):hover { background: var(--error-surface); }
 #upload-button { width: 100%; }
 
+/* File or Note: the radio pair shows one set of fields with no script. */
+.mode-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: .8rem;
+  background: var(--inset);
+}
+.mode-switch label {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 2.5rem;
+  border-radius: .6rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+.mode-switch input { position: absolute; opacity: 0; pointer-events: none; }
+.mode-switch label:has(:checked) { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px #183e2e26; }
+.mode-switch label:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.mode-switch label:has(:disabled) { cursor: not-allowed; }
+#upload-form:has(#mode-note:checked) .file-only, #upload-form:has(#mode-file:checked) .note-only { display: none; }
+.note-fields { display: grid; gap: var(--space-2); }
+textarea {
+  width: 100%;
+  min-height: 9rem;
+  padding: var(--space-3);
+  border: 1px solid var(--field-line);
+  border-radius: .6rem;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  resize: vertical;
+}
+.note-text {
+  max-height: 60vh;
+  margin: 0 0 var(--space-3);
+  padding: var(--space-4);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
 .share-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
 .share-options label, .option-fields { display: grid; gap: var(--space-2); }
 :is(select, input[type="number"], input[type="text"], input[type="password"]) {
