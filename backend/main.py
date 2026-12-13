@@ -162,7 +162,7 @@ def content_policy(request: Request) -> str:
         provider = "https://challenges.cloudflare.com"
         return (
             f"default-src 'none'; script-src '{CHALLENGE_CSP}' {provider}; "
-            f"connect-src {provider}; frame-src {provider}; "
+            f"style-src 'self'; font-src 'self'; img-src 'self'; connect-src {provider}; frame-src {provider}; "
             "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
         )
 
