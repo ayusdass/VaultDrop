@@ -376,6 +376,8 @@ button.danger:not(:disabled):hover { background: var(--error-surface); }
 
 /* File or Note: the radio pair shows one set of fields with no script. */
 .mode-switch {
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--space-1);
@@ -385,6 +387,20 @@ button.danger:not(:disabled):hover { background: var(--error-surface); }
   border-radius: .8rem;
   background: var(--inset);
 }
+/* The glass pill behind the chosen option; it slides between File and Note. */
+.mode-switch::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: var(--space-1);
+  bottom: var(--space-1);
+  left: var(--space-1);
+  width: calc((100% - 3 * var(--space-1)) / 2);
+  border-radius: .6rem;
+  background: var(--surface);
+  box-shadow: 0 1px 3px #183e2e26, inset 0 1px 0 rgb(255 255 255 / .95);
+}
+.mode-switch:has(#mode-note:checked)::before { translate: calc(100% + var(--space-1)) 0; }
 .mode-switch label {
   position: relative;
   display: flex;
@@ -396,7 +412,7 @@ button.danger:not(:disabled):hover { background: var(--error-surface); }
   cursor: pointer;
 }
 .mode-switch input { position: absolute; opacity: 0; pointer-events: none; }
-.mode-switch label:has(:checked) { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px #183e2e26; }
+.mode-switch label:has(:checked) { color: var(--accent); }
 .mode-switch label:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
 .mode-switch label:has(:disabled) { cursor: not-allowed; }
 #upload-form:has(#mode-note:checked) .file-only, #upload-form:has(#mode-file:checked) .note-only { display: none; }
@@ -742,6 +758,16 @@ button:not(.secondary, .danger, :disabled), .button:not(.secondary) { box-shadow
 
   body::before { animation: drift 38s ease-in-out infinite alternate; }
 
+  /* File <-> Note (two keyframe names so each switch restarts the stretch): the pill flows across like a droplet (stretches, then settles) and the new fields melt in.
+     Only after the person switches (upload.js adds .mode-anim), so nothing wobbles on page load. */
+  .mode-switch label { transition: color .3s ease; }
+  .mode-anim .mode-switch::before { transition: translate .55s cubic-bezier(.34, 1.4, .64, 1); }
+  .mode-anim .mode-switch:has(#mode-note:checked)::before { animation: liquid-right .6s var(--ease-out); }
+  .mode-anim .mode-switch:has(#mode-file:checked)::before { animation: liquid-left .6s var(--ease-out); }
+  .mode-anim:has(#mode-note:checked) .note-only, .mode-anim:has(#mode-file:checked) .file-only:not([hidden]) {
+    animation: liquid-in .5s var(--ease-out) both;
+  }
+
   /* Hero entrance on load */
   .hero-intro h1, .hero-intro p, .hero-art, .upload-card, .scene > * { animation: rise .8s var(--ease-out) both; }
   .hero-intro p { animation-delay: .08s; }
@@ -814,6 +840,12 @@ button:not(.secondary, .danger, :disabled), .button:not(.secondary) { box-shadow
 @keyframes drift { to { translate: 4vmax -3vmax; rotate: 6deg; } }
 @keyframes lift-front { to { rotate: -10deg; scale: 1.06; } }
 @keyframes lift-back { to { rotate: 8deg; } }
+@keyframes liquid-right { 35% { scale: 1.22 .86; } 65% { scale: .95 1.05; } 100% { scale: 1; } }
+@keyframes liquid-left { 35% { scale: 1.22 .86; } 65% { scale: .95 1.05; } 100% { scale: 1; } }
+@keyframes liquid-in {
+  from { opacity: 0; filter: blur(10px); scale: .96 .9; translate: 0 .6rem; border-radius: 2rem; }
+  60% { filter: blur(0); }
+}
 
 @media print {
   body::before { display: none; }

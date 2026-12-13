@@ -148,7 +148,12 @@ function syncMode() {
   updateViewOptions();
   uploadButton.disabled = noteToggle.checked ? !noteText.value.trim() : !approvedFile;
 }
-for (const radio of form.elements.mode) radio.addEventListener("change", syncMode);
+for (const radio of form.elements.mode) {
+  radio.addEventListener("change", () => {
+    form.classList.add("mode-anim"); // CSS plays the switch animation only after a real switch.
+    syncMode();
+  });
+}
 noteText.addEventListener("input", () => {
   if (noteToggle.checked) uploadButton.disabled = !noteText.value.trim();
 });
