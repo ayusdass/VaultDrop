@@ -59,6 +59,9 @@ class UploadSession(Base):
     last_activity: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
     expiry_hours: Mapped[int] = mapped_column(SmallInteger)
     download_limit: Mapped[int] = mapped_column(SmallInteger)
+    # Opt-in download notifications. Deleted with the share by cleanup.
+    notify_email: Mapped[str | None] = mapped_column(String(254))
+    notify_webhook: Mapped[str | None] = mapped_column(String(2048))
 
 
 class ShareManagement(Base):

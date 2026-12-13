@@ -31,6 +31,11 @@ const passwordToggle = document.querySelector("#password-toggle");
 const passwordSettings = document.querySelector("#password-settings");
 const passwordInput = document.querySelector("#share-password");
 const challenge = document.querySelector("#upload-challenge");
+const notifyToggle = document.querySelector("#notify-toggle");
+const notifySettings = document.querySelector("#notify-settings");
+const notifyEmail = document.querySelector("#notify-email");
+const notifyWebhook = document.querySelector("#notify-webhook");
+const emailAvailable = notifySettings.dataset.email === "on";
 const shareAnother = document.querySelector("#share-another");
 const nativeShare = document.querySelector("#native-share");
 const qrCanvas = document.querySelector("#share-qr");
@@ -98,6 +103,18 @@ passwordToggle.addEventListener("change", () => {
   if (!passwordToggle.checked) passwordInput.value = "";
   updatePasswordOptions();
 });
+
+function updateNotifyOptions() {
+  const enabled = notifyToggle.checked && !notifyToggle.disabled;
+  notifySettings.hidden = !enabled;
+  document.querySelector("#notify-email-field").hidden = !emailAvailable;
+  notifyEmail.disabled = !enabled || !emailAvailable;
+  notifyWebhook.disabled = !enabled;
+  notifyEmail.required = enabled && emailAvailable && !notifyWebhook.value;
+  notifyWebhook.required = enabled && !emailAvailable;
+}
+notifyToggle.addEventListener("change", updateNotifyOptions);
+notifyWebhook.addEventListener("input", updateNotifyOptions);
 
 let selection;
 let approvedFile;
@@ -366,6 +383,10 @@ form.addEventListener("submit", async (event) => {
   recipient.disabled = true;
   passwordToggle.disabled = true;
   passwordInput.disabled = true;
+  notifyToggle.disabled = true;
+  notifyEmail.disabled = true;
+  notifyWebhook.disabled = true;
+  const notifying = notifyToggle.checked;
   clearLinks();
   progressPanel.hidden = false;
   displayProgress(0, 0);
@@ -384,6 +405,8 @@ form.addEventListener("submit", async (event) => {
       recipientLabel,
       password,
       turnstileToken: challengeToken || undefined,
+      notifyEmail: notifying && emailAvailable && notifyEmail.value || undefined,
+      notifyWebhook: notifying && notifyWebhook.value || undefined,
       onStage(message) {
         status.textContent = message;
       },
@@ -438,6 +461,7 @@ form.addEventListener("submit", async (event) => {
     progressPanel.hidden = true;
     const messages = {
       403: "Complete a new upload verification and try again.",
+      400: notifying ? "Check the notification email or webhook URL. Webhooks must be public HTTPS addresses." : "The upload could not be completed. Try again.",
       413: "This file exceeds the upload size limit.",
       429: "The upload quota or request limit is used up. Try again later.",
       507: "VaultDrop storage is currently full.",
@@ -452,8 +476,10 @@ form.addEventListener("submit", async (event) => {
     expiry.disabled = false;
     viewOnlyToggle.disabled = !approvedViewType;
     passwordToggle.disabled = false;
+    notifyToggle.disabled = false;
     updateViewOptions();
     updatePasswordOptions();
+    updateNotifyOptions();
     syncMode();
     if (challenge) {
       challengeToken = "";

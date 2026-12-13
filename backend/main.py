@@ -230,7 +230,7 @@ def home(request: Request):
         )
     return page(
         "index.html", challenge=challenge, maxbytes=str(request.app.state.settings.max_file_bytes),
-        origin=public_origin(request),
+        origin=public_origin(request), email="on" if request.app.state.settings.brevo_api_key else "",
     )
 
 

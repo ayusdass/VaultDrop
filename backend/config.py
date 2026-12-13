@@ -75,6 +75,8 @@ class Settings:
     r2_bucket: str = ""
     r2_access_key_id: str = field(default="", repr=False)
     r2_secret_access_key: str = field(default="", repr=False)
+    brevo_api_key: str = field(default="", repr=False)
+    notify_email_from: str = ""
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -123,6 +125,11 @@ class Settings:
         if site and not origin:
             raise RuntimeError("Configure APP_ORIGIN to use Turnstile.")
 
+        brevo_key = os.environ.get("BREVO_API_KEY", "")
+        email_from = os.environ.get("NOTIFY_EMAIL_FROM", "")
+        if bool(brevo_key) != bool(email_from):
+            raise RuntimeError("Set both BREVO_API_KEY and NOTIFY_EMAIL_FROM, or neither, for email notifications.")
+
         admin_hash = os.environ.get("ADMIN_TOKEN_SHA256", "")
         if admin_hash and not re.fullmatch(r"[0-9a-fA-F]{64}", admin_hash):
             raise RuntimeError("ADMIN_TOKEN_SHA256 must be the hex SHA-256 of the admin token.")
@@ -149,4 +156,6 @@ class Settings:
             r2_bucket=os.environ.get("R2_BUCKET", ""),
             r2_access_key_id=os.environ.get("R2_ACCESS_KEY_ID", ""),
             r2_secret_access_key=os.environ.get("R2_SECRET_ACCESS_KEY", ""),
+            brevo_api_key=brevo_key,
+            notify_email_from=email_from,
         )

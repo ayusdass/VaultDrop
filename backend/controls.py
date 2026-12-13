@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from .access import record_access
 from .auth import FILE_ID_PATTERN, bearer_hash, token_hash
 from .envelope import BUNDLE_VERSION, ENVELOPE_VERSION, approximate_file_bytes, part_key
+from .notifications import notify, target_for
 from .models import AccessEvent, BundleClaim, DownloadLease, ShareManagement, SharedFile
 
 manage_router = APIRouter(prefix="/api/manage")
@@ -49,6 +50,7 @@ def admit_download(request: Request, file_id: str, *, view_only: bool = False, s
     transfer_token = secrets.token_urlsafe(32) if signed else None
     lease_id = token_hash(transfer_token)[:16].hex() if transfer_token is not None else secrets.token_hex(16)
     source = None
+    alert = None
     try:
         with state.sessions(expire_on_commit=False) as db, db.begin():
             # PostgreSQL rechecks these predicates after waiting for a concurrent
@@ -77,11 +79,17 @@ def admit_download(request: Request, file_id: str, *, view_only: bool = False, s
                 expires_at=func.clock_timestamp() + LEASE_DURATION,
             ))
             if share.download_limit is not None:
-                record_access(db, request, share.id, "viewed" if view_only else "downloaded")
+                action = "viewed" if view_only else "downloaded"
+                country = record_access(db, request, share.id, action)
+                alert = (target_for(db, share.id), share.id, action, country,
+                         share.downloads_used, share.download_limit)
     except BaseException:
         if source is not None:
             source.close()
         raise
+    if alert:
+        # Only after commit: a rolled-back admission must not notify.
+        notify(state.settings, *alert)
     return share, source, transfer_token if transfer_token is not None else lease_id
 
 

@@ -1028,3 +1028,37 @@ def test_bundle_production_signs_only_requested_parts(client, monkeypatch):
     assert browser.get(f"/api/transfers/{file_id}/parts/0", headers=auth).status_code == 404
     assert browser.post(f"/api/manage/{file_id}/revoke", headers=owner).status_code == 204
     assert browser.get(path, headers=auth).status_code == 404
+
+
+def test_download_notifies_only_opted_in_shares_after_commit(client, monkeypatch):
+    from backend import notifications
+
+    browser, _, _ = client
+    sent = []
+    monkeypatch.setattr(notifications.EXECUTOR, "submit", lambda _fn, *args: sent.append(args))
+
+    assert browser.post("/api/uploads", json={"file_size": 1, "notify_webhook": "https://10.0.0.1/"}).status_code == 400
+    assert browser.post("/api/uploads", json={"file_size": 1, "notify_webhook": "http://example.com/"}).status_code == 400
+    # Email stays off until Brevo is configured.
+    assert browser.post("/api/uploads", json={"file_size": 1, "notify_email": "me@example.com"}).status_code == 400
+    assert 'data-email=""' in browser.get("/").text
+
+    def share(**options):
+        response = browser.post("/api/uploads", json={"file_size": 11, "download_limit": 2, **options})
+        session = response.json()
+        path, auth = f"/api/uploads/{session['upload_id']}", {"Authorization": f"Bearer {session['upload_token']}"}
+        for index in range(2):
+            assert send(browser, path, auth, index, part(11, index)).status_code == 204
+        assert browser.post(f"{path}/complete", headers=auth).status_code == 200
+        return session["upload_id"]
+
+    quiet = share()
+    assert browser.get(f"/api/files/{quiet}/download").status_code == 200
+    assert sent == []
+
+    loud = share(notify_webhook="https://hooks.example.com/vaultdrop")
+    assert browser.get(f"/api/files/{loud}/download").status_code == 200
+    settings, email, webhook, event = sent[0]
+    assert (email, webhook) == (None, "https://hooks.example.com/vaultdrop")
+    assert event["share_ref"] == loud[:8] and event["action"] == "downloaded"
+    assert (event["uses_spent"], event["uses_allowed"]) == (1, 2)

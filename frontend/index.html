@@ -134,6 +134,18 @@
                 <label class="check-label"><input id="remember-share" type="checkbox" aria-describedby="remember-note"> Remember in My shares on this device</label>
                 <p id="remember-note" class="option-note">Keeps the file name and manage link in this browser, encrypted with a key that can't leave it. Nothing is sent to VaultDrop. Anyone who uses this browser profile can open the list, so leave this off on shared devices.</p>
               </div>
+              <div class="view-settings">
+                <label class="check-label"><input id="notify-toggle" type="checkbox"> Notify me when it's opened</label>
+                <div id="notify-settings" class="option-fields" data-email="<!--email-->" hidden>
+                  <div id="notify-email-field" class="option-fields" hidden>
+                    <label for="notify-email">Email address</label>
+                    <input id="notify-email" type="email" maxlength="254" autocomplete="email" disabled>
+                  </div>
+                  <label for="notify-webhook">Webhook URL (optional)</label>
+                  <input id="notify-webhook" type="url" maxlength="2048" pattern="https://.+" placeholder="https://" autocomplete="off" disabled>
+                  <p class="option-note">You get the time and, if known, the country of each download. Never the file, its name, or its key.</p>
+                </div>
+              </div>
             </div>
             <!--challenge-->
             <button id="upload-button" type="submit" disabled>Create link</button>
