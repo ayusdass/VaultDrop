@@ -279,7 +279,17 @@ Open the browser checks page. It verifies multi-file hashes and a thumbnail, a t
 
 Test a one-session bundle with two photos and a PDF. Confirm the network panel shows no original downloads before selection, download one photo, then save all. Verify that another tab cannot claim the link and revoking it stops new requests from the first tab.
 
-Check a file with known metadata, interrupt a chunked upload and reconnect, then try a password-protected link and a watermarked multipage PDF. Compare the saved file with the expected cleaned copy. To review abuse reports, an operator can query `abuse_reports` with a separate administrative connection. VaultDrop retains reports for 30 days.
+Check a file with known metadata, interrupt a chunked upload and reconnect, then try a password-protected link and a watermarked multipage PDF. Compare the saved file with the expected cleaned copy. VaultDrop retains abuse reports for 30 days.
+
+### Review abuse reports
+
+Open `/admin` to list reported shares and revoke one. The view stays off until you set `ADMIN_TOKEN_SHA256`. Generate a token and its hash locally, keep the token in your password manager, and put only the hash in Render's environment.
+
+```sh
+python -c "import hashlib, secrets; t = secrets.token_urlsafe(32); print('token:', t); print('ADMIN_TOKEN_SHA256:', hashlib.sha256(t.encode()).hexdigest())"
+```
+
+Revoking from `/admin` works like the owner's manage link: the share link stops working at once and cleanup deletes the ciphertext. The view only sees opaque share IDs, never file contents or keys.
 
 If you deliberately change shipped frontend scripts or styles, run `python tools/generate_integrity.py` and commit the updated manifest with the assets. Startup verifies that the shipped files match it.
 
