@@ -18,6 +18,7 @@ from sqlalchemy.orm import sessionmaker
 from starlette.concurrency import run_in_threadpool
 from starlette.types import Receive, Scope, Send
 
+from .admin import router as admin_router
 from .bundles import router as bundles_router
 from .cleanup import cleanup_loop
 from .config import ROOT, Settings
@@ -25,7 +26,7 @@ from .controls import (
     LEASE_HEARTBEAT_SECONDS, admit_download, first_key, manage_router,
     published_share, release_lease, renew_lease,
 )
-from .envelope import BUNDLE_VERSION, METADATA_PART_BYTES, part_key
+from .envelope import BUNDLE_VERSION, METADATA_PART_BYTES, approximate_file_bytes, part_key
 from .integrity import MANIFEST, MAP_CSP, IntegrityStaticFiles, page, verify_assets
 from .reports import router as reports_router
 from .security import enforce_rate, rate_group, verify_database_role
@@ -115,6 +116,11 @@ async def lifespan(app: FastAPI):
         if settings.production:
             logging.getLogger("uvicorn.access").disabled = True
             await run_in_threadpool(verify_database_role, engine)
+            if not settings.trusted_proxies:
+                log.warning(
+                    "TRUSTED_PROXY_CIDRS is empty: every visitor behind the host's proxy shares one "
+                    "upload quota and rate limit, and countries show as Unknown."
+                )
         country_db = settings.geoip_country_db
         with maxminddb.open_database(str(country_db)) if country_db else nullcontext() as reader:
             app.state.country_reader = reader
@@ -139,6 +145,7 @@ app.include_router(uploads_router)
 app.include_router(bundles_router)
 app.include_router(manage_router)
 app.include_router(reports_router)
+app.include_router(admin_router)
 app.include_router(transfers_router)
 app.mount("/static", IntegrityStaticFiles(directory=FRONTEND / "static"), name="static")
 
@@ -221,7 +228,22 @@ def home(request: Request):
             '<div id="upload-challenge"><button id="open-challenge" type="button" class="secondary">'
             'Verify upload</button><p id="captcha-status" class="status" role="status"></p></div>'
         )
-    return page("index.html", challenge=challenge, maxbytes=str(request.app.state.settings.max_file_bytes))
+    return page(
+        "index.html", challenge=challenge, maxbytes=str(request.app.state.settings.max_file_bytes),
+        origin=public_origin(request),
+    )
+
+
+def public_origin(request: Request) -> str:
+    # Link previews need absolute URLs. Production always sets APP_ORIGIN.
+    return escape(request.app.state.settings.app_origin or str(request.base_url).rstrip("/"), quote=True)
+
+
+@app.get("/privacy", include_in_schema=False)
+@app.get("/terms", include_in_schema=False)
+@app.get("/abuse", include_in_schema=False)
+def legal_page(request: Request):
+    return page(f"{request.url.path.strip('/')}.html", origin=public_origin(request))
 
 
 @app.get("/challenge", include_in_schema=False)
@@ -252,11 +274,22 @@ def unavailable_page():
 
 @app.get("/f/{file_id}", include_in_schema=False)
 def share_page(file_id: str, request: Request):
-    share = published_share(request, file_id, viewed=True)
+    share = published_share(request, file_id)
     if share is None:
         return unavailable_page()
     request.state.bundle_page = share.envelope_version == BUNDLE_VERSION
-    return page("download.html", delivery="bundle" if request.state.bundle_page else "single")
+    uses_left = "" if share.download_limit is None else str(share.download_limit - share.downloads_used)
+    return page(
+        "download.html", delivery="bundle" if request.state.bundle_page else "single",
+        size=str(approximate_file_bytes(share.size_bytes, share.envelope_version)), uses=uses_left,
+        unit="session" if request.state.bundle_page else "view" if share.view_only else "download",
+        expires=share.expires_at.isoformat() if share.expires_at else "", origin=public_origin(request),
+    )
+
+
+@app.get("/admin", include_in_schema=False)
+def admin_page():
+    return page("admin.html")
 
 
 @app.get("/manage/{file_id}", include_in_schema=False)

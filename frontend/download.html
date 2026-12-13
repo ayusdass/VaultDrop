@@ -4,6 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Open a file · VaultDrop</title>
+  <meta name="description" content="Open the link to decrypt this file in your browser. VaultDrop cannot read it.">
+  <meta name="robots" content="noindex">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="VaultDrop">
+  <meta property="og:title" content="An encrypted file on VaultDrop">
+  <meta property="og:description" content="Open the link to decrypt this file in your browser. VaultDrop cannot read it.">
+  <meta property="og:image" content="<!--origin-->/static/brand/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="VaultDrop: share files that even we can't read">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon.png">
   <link rel="icon" type="image/svg+xml" sizes="any" href="/static/brand/favicon.svg">
   <link rel="apple-touch-icon" sizes="180x180" href="/static/brand/apple-touch-icon.png">
@@ -29,6 +40,7 @@
         <label for="unlock-password">Share password</label>
         <input id="unlock-password" type="password" maxlength="256" autocomplete="current-password">
       </div>
+      <p id="share-facts" class="option-note" data-size="<!--size-->" data-uses="<!--uses-->" data-unit="<!--unit-->" data-expires="<!--expires-->" hidden></p>
       <button id="decrypt" type="button" hidden>Decrypt file</button>
       <section id="decrypted-file" aria-label="Decrypted file" hidden>
         <p><strong id="file-name"></strong></p>
@@ -37,6 +49,10 @@
           <button id="save-file" type="button">Save file</button>
         </div>
         <p id="preview-note" class="option-note" hidden>Preview and save use the same download. Keep this tab open to save the file.</p>
+      </section>
+      <section id="note" aria-label="Secret note" hidden>
+        <p id="note-text" class="note-text" dir="auto" tabindex="0"></p>
+        <button id="copy-note" type="button">Copy note</button>
       </section>
       <section id="bundle" aria-label="Shared files" hidden>
         <div class="bundle-heading">
