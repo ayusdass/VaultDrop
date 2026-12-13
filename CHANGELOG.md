@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Sharing
+- Secret notes can now be read more than once. In **Note** mode, set **Reads allowed** (1 to 100, default 1). Every opening uses one read, whoever opens the link; when the reads run out the link stops working and the note is deleted. The recipient page says how many reads are left after theirs.
+- My shares shows the limit you chose for each new share (for example "2 reads allowed").
+
 ## v3.0.0 (2026-12-13)
 
 VaultDrop 3.0 adds secret notes, a private list of your shares, download alerts and public policy pages. Encryption works the same way as in 2.0: the server still never sees your files, notes or keys.

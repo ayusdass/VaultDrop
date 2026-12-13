@@ -119,7 +119,11 @@ function showNote(text) {
   decryptedFile.remove();
   document.title = "Secret note · VaultDrop";
   heading.textContent = "Secret note";
-  notice.textContent = "This note has been opened and the link no longer works. Copy it before you close this tab.";
+  // uses was counted before this read; the read just spent one.
+  const left = /^\d+$/.test(shareFacts.dataset.uses) ? Number(shareFacts.dataset.uses) - 1 : 0;
+  notice.textContent = left > 0
+    ? `This note can be opened ${left} more time${left === 1 ? "" : "s"} with the same link. Copy it before you close this tab.`
+    : "This note has been opened and the link no longer works. Copy it before you close this tab.";
   document.querySelector("#note-text").textContent = text;
   const copy = document.querySelector("#copy-note");
   copy.addEventListener("click", async () => {

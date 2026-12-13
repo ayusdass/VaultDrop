@@ -74,7 +74,7 @@
             <div class="note-only note-fields">
               <label for="note-text">Secret note</label>
               <textarea id="note-text" rows="7" maxlength="10000" dir="auto" autocomplete="off" spellcheck="false" aria-describedby="note-hint"></textarea>
-              <p id="note-hint" class="option-note">The recipient can read it once. Then the link stops working and the note is deleted.</p>
+              <p id="note-hint" class="option-note">Each time someone opens the link it uses one read. When the reads run out, the link stops working and the note is deleted.</p>
             </div>
             <label class="file-picker file-only" for="file">
               <span class="icon-tile glyph glyph-upload" aria-hidden="true"></span>
@@ -107,11 +107,11 @@
                   <option value="168">In 7 days</option>
                 </select>
               </label>
-              <label class="file-only" for="limit"><span id="limit-label">Downloads allowed</span>
+              <label for="limit"><span id="limit-label">Downloads allowed</span>
                 <input id="limit" type="number" value="1" min="1" max="100" step="1" required aria-describedby="limit-note">
               </label>
             </div>
-            <p id="limit-note" class="option-note file-only">Choose a limit of 1 to burn the link after its first download.</p>
+            <p id="limit-note" class="option-note">Choose a limit of 1 to burn the link after its first download.</p>
             <div class="option-group">
               <div class="view-settings file-only">
                 <label class="check-label"><input id="view-only" type="checkbox" disabled> View-only</label>

@@ -44,3 +44,39 @@ test("a one-time link decrypts once and is refused on second use", async ({brows
   expect((await request.get(`/api/files/${id}/download`)).status()).toBe(404);
   await recipient.close();
 });
+
+test("a secret note with 2 reads opens twice and is refused on the third", async ({browser, page, request}) => {
+  const text = `VaultDrop note check ${Date.now()}`;
+
+  await page.goto("/");
+  await page.getByText("Note", {exact: true}).click();
+  await expect(page.locator("#mode-note")).toBeChecked();
+  await expect(page.locator("#limit-label")).toHaveText("Reads allowed");
+  await expect(page.locator("#limit")).toHaveValue("1");
+  await page.locator("#note-text").fill(text);
+  await page.locator("#limit").fill("2");
+  await page.locator("#upload-button").click();
+
+  const shareLink = page.locator("#share-link");
+  await expect(shareLink).toBeVisible({timeout: 30_000});
+  const url = new URL(await shareLink.getAttribute("href"));
+  const id = url.pathname.split("/").pop();
+
+  // Two friends open the same link; each read spends one.
+  const recipient = await browser.newContext();
+  for (const notice of [
+    "This note can be opened 1 more time with the same link. Copy it before you close this tab.",
+    "This note has been opened and the link no longer works. Copy it before you close this tab.",
+  ]) {
+    const reader = await recipient.newPage();
+    await reader.goto(url.href);
+    await reader.locator("#decrypt").click();
+    await expect(reader.locator("#note-text")).toHaveText(text);
+    await expect(reader.locator("#file-notice")).toHaveText(notice);
+  }
+
+  const third = await recipient.newPage();
+  expect((await third.goto(url.href)).status()).toBe(404);
+  expect((await request.get(`/api/files/${id}/download`)).status()).toBe(404);
+  await recipient.close();
+});
