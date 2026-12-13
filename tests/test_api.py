@@ -18,7 +18,8 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 
 from starlette.requests import Request
 
-from backend.cleanup import cleanup_once
+from backend import cleanup
+from backend.cleanup import cleanup_all, cleanup_once
 from backend.config import ROOT
 from backend.controls import admit_download, release_lease, renew_lease
 from backend.envelope import CHUNK_BYTES, ENVELOPE_VERSION, HEADER, MAGIC, METADATA_PART_BYTES, part_size
@@ -436,6 +437,20 @@ def test_cleanup_waits_for_download_then_keeps_only_audit(client):
     assert browser.get(f"/api/manage/{file_id}", headers=owner).status_code == 404
     with sessions() as db:
         assert db.scalar(select(func.count()).select_from(AccessEvent)) == 0
+
+
+def test_scheduled_cleanup_drains_backlog_in_batches(client, monkeypatch):
+    browser, objects, _ = client
+    expired = [publish(browser)[0] for _ in range(3)]
+    active, _ = publish(browser)
+    with app.state.sessions.begin() as db:
+        db.execute(update(SharedFile).where(SharedFile.id.in_(expired)).values(
+            expires_at=func.clock_timestamp() - timedelta(seconds=1)
+        ))
+    monkeypatch.setattr(cleanup, "CLEANUP_BATCH_SIZE", 1)
+    assert cleanup_all(app.state.sessions, app.state.storage) == 3
+    assert not any(list(objects.glob(f"{file_id}.*")) for file_id in expired)
+    assert (objects / f"{active}.1").exists()
 
 
 @pytest.mark.parametrize("client", [1], indirect=True)
