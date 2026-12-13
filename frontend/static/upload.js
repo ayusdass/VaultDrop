@@ -3,6 +3,7 @@ import {thumbnail} from "./bundle.mjs";
 import {preloadCleaner, sanitizeFile} from "./metadata.mjs";
 import {detectViewType, MAX_FILES, NOTE_TYPE, normalizeRecipient, VIEW_MAX_BYTES} from "./file-types.mjs";
 import qrcode from "./vendor/qrcode-generator-2.0.4.mjs";
+import {indexedStore, shareList} from "./my-shares.mjs";
 
 const form = document.querySelector("#upload-form");
 const fileInput = document.querySelector("#file");
@@ -416,6 +417,15 @@ form.addEventListener("submit", async (event) => {
     if (password) shareNote.textContent += " Send the password separately from the link.";
     passwordInput.value = "";
     noteText.value = "";
+    if (rememberToggle.checked) {
+      const name = note ? "Secret note" : file.items
+        ? `${file.items[0].file.name}${file.items.length > 1 ? ` and ${file.items.length - 1} more` : ""}`
+        : file.name;
+      const now = Date.now();
+      await myShares.add({id, token: manageToken, name, size: file.size, createdAt: now,
+        expiresAt: now + Number(expiry.value) * 3_600_000})
+        .then(showMyShares, () => { status.textContent = "The share was created but could not be saved to My shares."; });
+    }
     drawQr(link.href);
     // Show the result in place of the form so the same files can't be uploaded twice by accident.
     form.hidden = true;
@@ -501,3 +511,52 @@ shareAnother.addEventListener("click", () => {
   (noteToggle.checked ? noteText : fileInput).focus();
 });
 wireCopy("#copy-manage", manageLink, "Manage link copied.");
+
+const rememberToggle = document.querySelector("#remember-share");
+const mySharesSection = document.querySelector("#my-shares");
+const mySharesList = document.querySelector("#my-shares-list");
+const myShares = shareList(indexedStore());
+const shareDate = new Intl.DateTimeFormat(undefined, {dateStyle: "medium", timeStyle: "short"});
+
+function showMyShares(entries) {
+  mySharesList.replaceChildren(...entries.map(entry => {
+    const item = document.createElement("li");
+    const name = document.createElement("strong");
+    name.textContent = entry.name;
+    const facts = document.createElement("small");
+    facts.textContent = `${formatSize(entry.size)} · Created ${shareDate.format(entry.createdAt)} · Expires ${shareDate.format(entry.expiresAt)}`;
+    const manage = document.createElement("a");
+    manage.className = "button secondary";
+    // Built from the stored id and token so a stored value can never become another URL.
+    manage.href = new URL(`/manage/${entry.id}#${entry.token}`, window.location.origin).href;
+    manage.textContent = "Manage";
+    manage.setAttribute("aria-label", `Manage ${entry.name}`);
+    const remove = document.createElement("button");
+    remove.className = "secondary";
+    remove.type = "button";
+    remove.textContent = "Remove";
+    remove.setAttribute("aria-label", `Remove ${entry.name} from My shares`);
+    remove.addEventListener("click", () => myShares.remove(entry.id).then(showMyShares));
+    const details = document.createElement("div");
+    details.append(name, facts);
+    item.append(details, manage, remove);
+    return item;
+  }));
+  mySharesSection.hidden = entries.length === 0;
+}
+
+document.querySelector("#clear-shares").addEventListener("click", async () => {
+  await myShares.clear();
+  rememberToggle.checked = false;
+  showMyShares([]);
+  status.textContent = "My shares was cleared and turned off on this device.";
+});
+
+// Storage can be blocked (private mode, disabled site data); the upload still works without it.
+Promise.all([myShares.enabled(), myShares.load()]).then(([enabled, entries]) => {
+  rememberToggle.checked = enabled;
+  showMyShares(entries);
+}, () => {
+  rememberToggle.disabled = true;
+  document.querySelector("#remember-note").textContent = "This browser blocks on-device storage, so My shares is unavailable.";
+});
