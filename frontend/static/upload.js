@@ -1,8 +1,9 @@
 import {uploadFile} from "./upload-transfer.mjs";
 import {thumbnail} from "./bundle.mjs";
 import {preloadCleaner, sanitizeFile} from "./metadata.mjs";
-import {detectViewType, MAX_FILES, normalizeRecipient, VIEW_MAX_BYTES} from "./file-types.mjs";
+import {detectViewType, MAX_FILES, NOTE_TYPE, normalizeRecipient, VIEW_MAX_BYTES} from "./file-types.mjs";
 import qrcode from "./vendor/qrcode-generator-2.0.4.mjs";
+import {indexedStore, shareList} from "./my-shares.mjs";
 
 const form = document.querySelector("#upload-form");
 const fileInput = document.querySelector("#file");
@@ -30,9 +31,16 @@ const passwordToggle = document.querySelector("#password-toggle");
 const passwordSettings = document.querySelector("#password-settings");
 const passwordInput = document.querySelector("#share-password");
 const challenge = document.querySelector("#upload-challenge");
+const notifyToggle = document.querySelector("#notify-toggle");
+const notifySettings = document.querySelector("#notify-settings");
+const notifyEmail = document.querySelector("#notify-email");
+const notifyWebhook = document.querySelector("#notify-webhook");
+const emailAvailable = notifySettings.dataset.email === "on";
 const shareAnother = document.querySelector("#share-another");
 const nativeShare = document.querySelector("#native-share");
 const qrCanvas = document.querySelector("#share-qr");
+const noteToggle = document.querySelector("#mode-note");
+const noteText = document.querySelector("#note-text");
 const MIN_PASSWORD_LENGTH = 8;
 let uploading = false;
 
@@ -96,6 +104,18 @@ passwordToggle.addEventListener("change", () => {
   updatePasswordOptions();
 });
 
+function updateNotifyOptions() {
+  const enabled = notifyToggle.checked && !notifyToggle.disabled;
+  notifySettings.hidden = !enabled;
+  document.querySelector("#notify-email-field").hidden = !emailAvailable;
+  notifyEmail.disabled = !enabled || !emailAvailable;
+  notifyWebhook.disabled = !enabled;
+  notifyEmail.required = enabled && emailAvailable && !notifyWebhook.value;
+  notifyWebhook.required = enabled && !emailAvailable;
+}
+notifyToggle.addEventListener("change", updateNotifyOptions);
+notifyWebhook.addEventListener("input", updateNotifyOptions);
+
 let selection;
 let approvedFile;
 let approvedViewType;
@@ -117,6 +137,17 @@ function updateViewOptions() {
 }
 
 viewOnlyToggle.addEventListener("change", updateViewOptions);
+
+// CSS shows the fields for the chosen mode. A note always burns after one read.
+function syncMode() {
+  limit.disabled = noteToggle.checked;
+  uploadButton.disabled = noteToggle.checked ? !noteText.value.trim() : !approvedFile;
+}
+for (const radio of form.elements.mode) radio.addEventListener("change", syncMode);
+noteText.addEventListener("input", () => {
+  if (noteToggle.checked) uploadButton.disabled = !noteText.value.trim();
+});
+syncMode(); // The browser may restore the Note choice on back navigation.
 recipient.addEventListener("input", () => recipient.setCustomValidity(""));
 
 function displayProgress(percent, speed) {
@@ -308,7 +339,8 @@ async function reviewSelection(items) {
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!approvedFile || uploadButton.disabled) return;
+  const note = noteToggle.checked;
+  if (uploadButton.disabled || (note ? !noteText.value.trim() : !approvedFile)) return;
   if (challenge && !challengeToken) {
     status.textContent = "Complete upload verification before creating the link.";
     return;
@@ -319,7 +351,7 @@ form.addEventListener("submit", async (event) => {
     passwordInput.reportValidity();
     return;
   }
-  const viewOnly = viewOnlyToggle.checked && Boolean(approvedViewType);
+  const viewOnly = !note && viewOnlyToggle.checked && Boolean(approvedViewType);
   let recipientLabel;
   if (viewOnly) {
     try {
@@ -330,7 +362,8 @@ form.addEventListener("submit", async (event) => {
       return;
     }
   }
-  const file = viewOnly && approvedFile.type !== approvedViewType
+  const file = note ? new File([noteText.value], "note.txt", {type: NOTE_TYPE})
+    : viewOnly && approvedFile.type !== approvedViewType
     ? new File([approvedFile], approvedFile.name, {type: approvedViewType})
     : approvedFile;
   if (!globalThis.crypto?.subtle) {
@@ -342,12 +375,18 @@ form.addEventListener("submit", async (event) => {
   fileInput.disabled = true;
   for (const button of reportList.querySelectorAll("button")) button.disabled = true;
   uploadButton.disabled = true;
+  noteText.disabled = true;
+  for (const radio of form.elements.mode) radio.disabled = true;
   expiry.disabled = true;
   limit.disabled = true;
   viewOnlyToggle.disabled = true;
   recipient.disabled = true;
   passwordToggle.disabled = true;
   passwordInput.disabled = true;
+  notifyToggle.disabled = true;
+  notifyEmail.disabled = true;
+  notifyWebhook.disabled = true;
+  const notifying = notifyToggle.checked;
   clearLinks();
   progressPanel.hidden = false;
   displayProgress(0, 0);
@@ -360,11 +399,14 @@ form.addEventListener("submit", async (event) => {
   try {
     const {id, fragment, manageToken} = await uploadFile(file, {
       expiryHours: Number(expiry.value),
-      downloadLimit: limit.valueAsNumber,
+      downloadLimit: note ? 1 : limit.valueAsNumber,
       viewOnly,
+      note,
       recipientLabel,
       password,
       turnstileToken: challengeToken || undefined,
+      notifyEmail: notifying && emailAvailable && notifyEmail.value || undefined,
+      notifyWebhook: notifying && notifyWebhook.value || undefined,
       onStage(message) {
         status.textContent = message;
       },
@@ -389,23 +431,37 @@ form.addEventListener("submit", async (event) => {
     owner.hash = manageToken;
     manageLink.href = owner.href;
     manageLink.textContent = owner.href;
-    shareNote.textContent = viewOnly
+    shareNote.textContent = note
+      ? "Anyone with the full link can read the note once. After that the link stops working and the note is deleted."
+      : viewOnly
       ? "Anyone with the full link can open the watermarked view. Share it only with the intended recipient."
       : file.items ? "Opening the file list uses one session. Keep the tab open while saving files."
         : "Anyone with the full link can decrypt the file.";
     if (password) shareNote.textContent += " Send the password separately from the link.";
     passwordInput.value = "";
+    noteText.value = "";
+    if (rememberToggle.checked) {
+      const name = note ? "Secret note" : file.items
+        ? `${file.items[0].file.name}${file.items.length > 1 ? ` and ${file.items.length - 1} more` : ""}`
+        : file.name;
+      const now = Date.now();
+      await myShares.add({id, token: manageToken, name, size: file.size, createdAt: now,
+        expiresAt: now + Number(expiry.value) * 3_600_000})
+        .then(showMyShares, () => { status.textContent = "The share was created but could not be saved to My shares."; });
+    }
     drawQr(link.href);
     // Show the result in place of the form so the same files can't be uploaded twice by accident.
     form.hidden = true;
     progressPanel.hidden = true;
     share.hidden = false;
     pickerAction.textContent = "Choose new files";
-    status.textContent = file.items ? `Uploaded ${file.items.length} encrypted files.` : "Encrypted file uploaded.";
+    status.textContent = note ? "Encrypted note uploaded."
+      : file.items ? `Uploaded ${file.items.length} encrypted files.` : "Encrypted file uploaded.";
   } catch (error) {
     progressPanel.hidden = true;
     const messages = {
       403: "Complete a new upload verification and try again.",
+      400: notifying ? "Check the notification email or webhook URL. Webhooks must be public HTTPS addresses." : "The upload could not be completed. Try again.",
       413: "This file exceeds the upload size limit.",
       429: "The upload quota or request limit is used up. Try again later.",
       507: "VaultDrop storage is currently full.",
@@ -415,13 +471,16 @@ form.addEventListener("submit", async (event) => {
     uploading = false;
     fileInput.disabled = false;
     for (const button of reportList.querySelectorAll("button")) button.disabled = false;
-    uploadButton.disabled = false;
+    noteText.disabled = false;
+    for (const radio of form.elements.mode) radio.disabled = false;
     expiry.disabled = false;
-    limit.disabled = false;
     viewOnlyToggle.disabled = !approvedViewType;
     passwordToggle.disabled = false;
+    notifyToggle.disabled = false;
     updateViewOptions();
     updatePasswordOptions();
+    updateNotifyOptions();
+    syncMode();
     if (challenge) {
       challengeToken = "";
       document.querySelector("#captcha-status").textContent = "";
@@ -474,6 +533,56 @@ shareAnother.addEventListener("click", () => {
   qrCanvas.closest("details").open = false;
   reviewSelection([]);
   form.hidden = false;
-  fileInput.focus();
+  syncMode();
+  (noteToggle.checked ? noteText : fileInput).focus();
 });
 wireCopy("#copy-manage", manageLink, "Manage link copied.");
+
+const rememberToggle = document.querySelector("#remember-share");
+const mySharesSection = document.querySelector("#my-shares");
+const mySharesList = document.querySelector("#my-shares-list");
+const myShares = shareList(indexedStore());
+const shareDate = new Intl.DateTimeFormat(undefined, {dateStyle: "medium", timeStyle: "short"});
+
+function showMyShares(entries) {
+  mySharesList.replaceChildren(...entries.map(entry => {
+    const item = document.createElement("li");
+    const name = document.createElement("strong");
+    name.textContent = entry.name;
+    const facts = document.createElement("small");
+    facts.textContent = `${formatSize(entry.size)} · Created ${shareDate.format(entry.createdAt)} · Expires ${shareDate.format(entry.expiresAt)}`;
+    const manage = document.createElement("a");
+    manage.className = "button secondary";
+    // Built from the stored id and token so a stored value can never become another URL.
+    manage.href = new URL(`/manage/${entry.id}#${entry.token}`, window.location.origin).href;
+    manage.textContent = "Manage";
+    manage.setAttribute("aria-label", `Manage ${entry.name}`);
+    const remove = document.createElement("button");
+    remove.className = "secondary";
+    remove.type = "button";
+    remove.textContent = "Remove";
+    remove.setAttribute("aria-label", `Remove ${entry.name} from My shares`);
+    remove.addEventListener("click", () => myShares.remove(entry.id).then(showMyShares));
+    const details = document.createElement("div");
+    details.append(name, facts);
+    item.append(details, manage, remove);
+    return item;
+  }));
+  mySharesSection.hidden = entries.length === 0;
+}
+
+document.querySelector("#clear-shares").addEventListener("click", async () => {
+  await myShares.clear();
+  rememberToggle.checked = false;
+  showMyShares([]);
+  status.textContent = "My shares was cleared and turned off on this device.";
+});
+
+// Storage can be blocked (private mode, disabled site data); the upload still works without it.
+Promise.all([myShares.enabled(), myShares.load()]).then(([enabled, entries]) => {
+  rememberToggle.checked = enabled;
+  showMyShares(entries);
+}, () => {
+  rememberToggle.disabled = true;
+  document.querySelector("#remember-note").textContent = "This browser blocks on-device storage, so My shares is unavailable.";
+});

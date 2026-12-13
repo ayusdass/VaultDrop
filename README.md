@@ -117,6 +117,13 @@ In the Cloudflare dashboard, open **Turnstile → Add widget**. Give the widget 
 2. For Render, create a license key under **Manage License Keys**. Add your account ID and key to the service's environment as `MAXMIND_ACCOUNT_ID` and `MAXMIND_LICENSE_KEY`, and set `GEOIP_COUNTRY_DB=var/geoip/GeoLite2-Country.mmdb`. Redeploy. The build downloads the current Country database and installs it locally. Rebuild periodically to refresh the database under MaxMind's terms. [MaxMind database downloads and updates](https://dev.maxmind.com/geoip/updating-databases/)
 3. The access log displays **Unknown** for unconfigured lookups, private addresses, and addresses with no country match. Access records contain the country code, time, coarse browser and device type, and whether a view or download was recorded. VaultDrop discards the full IP after processing the request and uses a keyed identifier for quotas.
 
+## Optional download notifications
+
+Senders can opt in at upload time to hear when a share is downloaded or opened. A notification carries only the action, the time, the country if GeoLite2 is configured, the use count, and the first 8 characters of the share ID. It never carries the file, its name, the full share ID, or the key. Each email address or webhook URL gets at most 20 notifications an hour.
+
+- **Webhooks** need no setup. VaultDrop posts JSON to public HTTPS URLs on port 443 only. It resolves the host and refuses private, loopback, and link-local addresses, does not follow redirects, and gives up after 5 seconds.
+- **Email** uses the Brevo HTTPS API, since Render's free tier blocks SMTP ports. Create a free Brevo account, verify a sender address under **Senders, Domains & Dedicated IPs → Senders**, then create a key under **SMTP & API → API Keys**. Set `BREVO_API_KEY` to the key and `NOTIFY_EMAIL_FROM` to the verified sender. Without both, the email option stays hidden. [Brevo API keys](https://help.brevo.com/hc/en-us/articles/209467485)
+
 ## Deploy to Render
 
 The Blueprint configures a free web service that auto-deploys from GitHub after its checks pass. Create the PostgreSQL database separately so the app can use a restricted runtime role and the operator can keep the migration credentials off the web service. [Render Blueprint reference](https://render.com/docs/blueprint-spec)
@@ -200,6 +207,7 @@ GRANT SELECT, INSERT, DELETE ON TABLE public.bundle_claims TO vaultdrop_runtime;
 2. In Render, choose **New → Blueprint** and connect that repository. Use `main` as the live service’s linked branch. Enter the real service origin, runtime `DATABASE_URL`, R2 credentials, and Turnstile keys when prompted. Generate `SECURITY_HMAC_KEY` with `openssl rand -hex 32`. Keep the scope of the R2 keys to the dedicated bucket.
 3. Copy the public HTTPS URL from your Render service. In **Render → VaultDrop → Environment**, set `APP_ORIGIN` to that exact URL with no trailing slash, for example `https://vaultdrop-example.onrender.com`. In **Cloudflare → Turnstile → your widget's settings**, add the hostname from that same URL under **Hostname Management**, for example `vaultdrop-example.onrender.com`. Enter just the hostname in Turnstile, without `https://` or a path. If the URL changes, update both settings and the R2 allowed origin. [Deploy a Render Blueprint](https://render.com/docs/infrastructure-as-code) · [Turnstile hostname management](https://developers.cloudflare.com/turnstile/additional-configuration/hostname-management/)
 4. Set the optional GeoLite2 environment variables if you want country lookup.
+5. Schedule cleanup while the free service sleeps. In **GitHub → Settings → Environments**, create an environment named `production` and add the secrets `DATABASE_URL` (the same runtime URL Render uses), `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY`. The **VaultDrop cleanup** workflow then runs every 30 minutes from `main`. Run it once from the **Actions** tab to check it. GitHub disables scheduled workflows in a public repository after 60 days without activity, and may start a run late.
 
 ### 3. Allow browser downloads from R2
 
@@ -264,6 +272,14 @@ Activate your virtual environment and replace `replace_me` with your percent-enc
 
 GitHub Actions runs the Python tests and migrations on disposable PostgreSQL 18, the JavaScript tests, and `pip-audit` on every branch push and pull request targeting `main`. The checks use their own test database.
 
+The Playwright end-to-end test uploads a synthetic file through the home page, decrypts it from a one-time link, and checks that the link is refused on second use. Run it with the same environment as above after `python -m alembic upgrade head`. It starts the app on `127.0.0.1:8000`, or reuses one that is already running there.
+
+```sh
+npm ci
+npx playwright install chromium
+npx playwright test
+```
+
 For the browser test page, serve the fixtures and frontend assets on loopback from the project root.
 
 ```sh
@@ -278,7 +294,17 @@ Open the browser checks page. It verifies multi-file hashes and a thumbnail, a t
 
 Test a one-session bundle with two photos and a PDF. Confirm the network panel shows no original downloads before selection, download one photo, then save all. Verify that another tab cannot claim the link and revoking it stops new requests from the first tab.
 
-Check a file with known metadata, interrupt a chunked upload and reconnect, then try a password-protected link and a watermarked multipage PDF. Compare the saved file with the expected cleaned copy. To review abuse reports, an operator can query `abuse_reports` with a separate administrative connection. VaultDrop retains reports for 30 days.
+Check a file with known metadata, interrupt a chunked upload and reconnect, then try a password-protected link and a watermarked multipage PDF. Compare the saved file with the expected cleaned copy. VaultDrop retains abuse reports for 30 days.
+
+### Review abuse reports
+
+Open `/admin` to list reported shares and revoke one. The view stays off until you set `ADMIN_TOKEN_SHA256`. Generate a token and its hash locally, keep the token in your password manager, and put only the hash in Render's environment.
+
+```sh
+python -c "import hashlib, secrets; t = secrets.token_urlsafe(32); print('token:', t); print('ADMIN_TOKEN_SHA256:', hashlib.sha256(t.encode()).hexdigest())"
+```
+
+Revoking from `/admin` works like the owner's manage link: the share link stops working at once and cleanup deletes the ciphertext. The view only sees opaque share IDs, never file contents or keys.
 
 If you deliberately change shipped frontend scripts or styles, run `python tools/generate_integrity.py` and commit the updated manifest with the assets. Startup verifies that the shipped files match it.
 
@@ -290,6 +316,6 @@ If you deliberately change shipped frontend scripts or styles, run `python tools
 - **Metadata scope.** Cleanup does not redact visible text, annotations, or identifiers embedded in the actual content. Protected PDFs need an unlocked copy, and rewriting a PDF can invalidate its digital signatures. Unsupported formats may still contain metadata.
 - **Session limits.** A lost claim response or a wrong but correctly formatted key can consume a use. Anyone with the claim can request ciphertext until it expires. Decryption still requires the share key. A session is a bearer capability, so it cannot guarantee the identity of one person.
 - **Browser resources.** Very large PDFs may exceed the browser's memory during metadata cleanup. The in-memory download fallback and view-only mode use a 32 MiB cap. Closing or refreshing the upload tab ends that browser session's resume.
-- **Free hosting.** Render's free web service can sleep, delaying scheduled cleanup. Its local filesystem is temporary, so production user uploads go to R2. Free Render Postgres expires after 30 days. Use a durable plan or service for long-lived data. [Render free-tier limits](https://render.com/docs/free)
+- **Free hosting.** Render's free web service can sleep. The scheduled GitHub Actions cleanup still runs, but GitHub may delay it. Its local filesystem is temporary, so production user uploads go to R2. Free Render Postgres expires after 30 days. Use a durable plan or service for long-lived data. [Render free-tier limits](https://render.com/docs/free)
 
 See [THREAT_MODEL.md](THREAT_MODEL.md) for the trust boundaries, attacker assumptions, and retained data.

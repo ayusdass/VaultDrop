@@ -119,6 +119,17 @@ def cleanup_abandoned_uploads(sessions, storage) -> None:
             log.warning("VaultDrop will retry cleanup of an abandoned upload.")
 
 
+def cleanup_all(sessions, storage, max_passes: int = 50) -> int:
+    """Drain the backlog in batches, for the scheduled job that runs while the web app sleeps."""
+    removed = 0
+    for _ in range(max_passes):
+        batch = cleanup_once(sessions, storage)
+        removed += batch
+        if batch < CLEANUP_BATCH_SIZE:
+            break
+    return removed
+
+
 async def cleanup_loop(sessions, storage, interval: int) -> None:
     while True:
         await sleep(interval)

@@ -13,6 +13,7 @@ from .access import record_access
 from .auth import FILE_ID_PATTERN, bearer_hash, token_hash
 from .controls import available_now
 from .envelope import BUNDLE_MANIFEST_BYTES, BUNDLE_VERSION, bundle_part_size, bundle_parts, part_key
+from .notifications import notify, target_for
 from .models import BundleClaim, SharedFile, UploadSession
 from .storage.base import ObjectNotFound
 
@@ -64,10 +65,12 @@ def claim_bundle(file_id: str, request: Request):
         if deadline <= now:
             raise unavailable()
         db.add(BundleClaim(token_hash=token_hash(token), file_id=file_id, expires_at=deadline))
-        record_access(db, request, file_id, "viewed")
+        country = record_access(db, request, file_id, "viewed")
+        alert = (target_for(db, file_id), file_id, "opened", country, share.downloads_used, share.download_limit)
         response.headers["X-Bundle-Claim"] = token
         response.headers["X-Claim-Seconds"] = str(int((deadline - now).total_seconds()))
-        return response
+    notify(request.app.state.settings, *alert)
+    return response
 
 
 def authorize(db: Session, request: Request, file_id: str) -> None:

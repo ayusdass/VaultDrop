@@ -70,10 +70,13 @@ class Settings:
     turnstile_secret: str = field(default="", repr=False)
     geoip_country_db: Path | None = None
     cleanup_interval_seconds: int = 60
+    admin_token_hash: bytes = field(default=b"", repr=False)
     r2_account_id: str = ""
     r2_bucket: str = ""
     r2_access_key_id: str = field(default="", repr=False)
     r2_secret_access_key: str = field(default="", repr=False)
+    brevo_api_key: str = field(default="", repr=False)
+    notify_email_from: str = ""
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -122,6 +125,15 @@ class Settings:
         if site and not origin:
             raise RuntimeError("Configure APP_ORIGIN to use Turnstile.")
 
+        brevo_key = os.environ.get("BREVO_API_KEY", "")
+        email_from = os.environ.get("NOTIFY_EMAIL_FROM", "")
+        if bool(brevo_key) != bool(email_from):
+            raise RuntimeError("Set both BREVO_API_KEY and NOTIFY_EMAIL_FROM, or neither, for email notifications.")
+
+        admin_hash = os.environ.get("ADMIN_TOKEN_SHA256", "")
+        if admin_hash and not re.fullmatch(r"[0-9a-fA-F]{64}", admin_hash):
+            raise RuntimeError("ADMIN_TOKEN_SHA256 must be the hex SHA-256 of the admin token.")
+
         geoip_path = os.environ.get("GEOIP_COUNTRY_DB")
         return cls(
             database_url=load_database_url(),
@@ -139,8 +151,11 @@ class Settings:
             turnstile_secret=secret,
             geoip_country_db=(ROOT / geoip_path).resolve() if geoip_path else None,
             cleanup_interval_seconds=positive_int("CLEANUP_INTERVAL_SECONDS", 60),
+            admin_token_hash=bytes.fromhex(admin_hash),
             r2_account_id=os.environ.get("R2_ACCOUNT_ID", ""),
             r2_bucket=os.environ.get("R2_BUCKET", ""),
             r2_access_key_id=os.environ.get("R2_ACCESS_KEY_ID", ""),
             r2_secret_access_key=os.environ.get("R2_SECRET_ACCESS_KEY", ""),
+            brevo_api_key=brevo_key,
+            notify_email_from=email_from,
         )
