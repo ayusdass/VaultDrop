@@ -1,5 +1,6 @@
 """Store only coarse access details. The source IP and raw agent stay in memory."""
 
+import logging
 import re
 import secrets
 from ipaddress import ip_address
@@ -11,6 +12,9 @@ from sqlalchemy.orm import Session
 
 from .models import AccessEvent
 from .security import client_address
+
+log = logging.getLogger(__name__)
+_diagnosed = False
 
 
 def country_code(reader, host: str | None) -> str | None:
@@ -61,6 +65,8 @@ def record_access(db: Session, request: Request, file_id: str, action: str) -> s
     address = client_address(request)
     host = str(address) if address is not None else None
     country = country_code(request.app.state.country_reader, host)
+    if country is None and request.app.state.country_reader is not None:
+        log_unknown_country(request)
     db.add(AccessEvent(
         id=secrets.token_hex(16),
         file_id=file_id,
@@ -71,3 +77,28 @@ def record_access(db: Session, request: Request, file_id: str, action: str) -> s
         device=device,
     ))
     return country
+
+
+def hop_kind(value: str, proxies) -> str:
+    try:
+        address = ip_address(value.strip())
+    except ValueError:
+        return "invalid"
+    kind = "global" if address.is_global else f"private {address}"
+    return f"{kind}, trusted" if any(address in proxy for proxy in proxies) else kind
+
+
+def log_unknown_country(request: Request) -> None:
+    """Once per process, describe the proxy chain without logging any public (visitor) address."""
+    global _diagnosed
+    if _diagnosed:
+        return
+    _diagnosed = True
+    proxies = request.app.state.settings.trusted_proxies
+    peer = request.client.host if request.client else ""
+    hops = [hop_kind(value, proxies) for value in request.headers.get("x-forwarded-for", "").split(",")[:8] if value.strip()]
+    log.warning(
+        "Country lookup found no country. Peer: %s. X-Forwarded-For hops, left to right: %s. "
+        "CF-Connecting-IP present: %s. Check TRUSTED_PROXY_CIDRS.",
+        hop_kind(peer, proxies), hops or "none", "cf-connecting-ip" in request.headers,
+    )
