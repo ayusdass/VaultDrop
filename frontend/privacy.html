@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy policy · VaultDrop</title>
+  <meta name="description" content="What VaultDrop can see, what it keeps, and for how long.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="VaultDrop">
+  <meta property="og:title" content="Privacy policy · VaultDrop">
+  <meta property="og:description" content="What VaultDrop can see, what it keeps, and for how long.">
+  <meta property="og:url" content="<!--origin-->/privacy">
+  <meta property="og:image" content="<!--origin-->/static/brand/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="VaultDrop: share files that even we can't read">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon.png">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/static/brand/favicon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/brand/apple-touch-icon.png">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body class="legal-page">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="site-shell header-inner">
+      <a class="wordmark" href="/">
+        <img src="/static/brand/vaultdrop-icon.svg" alt="" width="32" height="32">
+        <span><span class="wordmark-vault">Vault</span><span class="wordmark-drop">Drop</span></span>
+      </a>
+    </div>
+  </header>
+  <main id="main" class="scene" tabindex="-1">
+    <span class="icon-tile scene-icon glyph glyph-lock" aria-hidden="true"></span>
+    <h1>Privacy policy</h1>
+    <p class="notice">VaultDrop is built so it cannot read what you share. This page lists what it does handle.</p>
+    <article class="panel legal">
+      <h2>Your files are encrypted before they leave your device</h2>
+      <p>Your browser encrypts each file, its name, its type, any preview and any recipient label with AES-256-GCM before upload. The key is in the part of the share link after the <code>#</code>. Browsers do not send that part to the server. If you set a password, your browser uses it to protect the key, and the password is never sent to VaultDrop.</p>
+      <p>This means VaultDrop cannot open your files, recover a lost link, or reset a forgotten password.</p>
+
+      <h2>What the server keeps</h2>
+      <ul>
+        <li>The encrypted file data, stored in Cloudflare R2.</li>
+        <li>The encrypted size, when the link was created and expires, its download or view limit and how much of it is used, whether it is view-only, and whether it was revoked.</li>
+        <li>A hash of the manage link's secret, never the secret itself.</li>
+        <li>An access log for the sender, shown only on the manage page. Each entry has the time, whether the link was opened or downloaded, an approximate country, the browser family (such as Chrome) and the device type (such as mobile).</li>
+        <li>Abuse reports, which hold the reported link's ID, the reason chosen, and a keyed hash of the reporter's network address that stops repeat reports.</li>
+      </ul>
+      <p>There are no accounts, so VaultDrop does not have your name or email address.</p>
+
+      <h2>IP addresses</h2>
+      <p>The server reads your IP address while it handles a request. It uses the address to apply rate limits and upload quotas and to look up an approximate country. It stores only keyed hashes for rate limits and quotas, never the full address, and the app's request logging is turned off. Country lookup uses GeoLite2 data created by MaxMind, available from <a href="https://www.maxmind.com">maxmind.com</a>.</p>
+
+      <h2>How long records are kept</h2>
+      <ul>
+        <li>Encrypted files are deleted after the link expires, is revoked, or reaches its limit. Cleanup runs periodically, and it can run late after the service has been idle.</li>
+        <li>Uploads that were never finished are deleted after a day without activity.</li>
+        <li>The access log and the manage link's hash are deleted seven days after the file.</li>
+        <li>Abuse reports are deleted after 30 days.</li>
+        <li>Rate limit and quota counters last minutes to a day.</li>
+      </ul>
+
+      <h2>Services VaultDrop uses</h2>
+      <ul>
+        <li><strong>Render</strong> runs the app and receives every request.</li>
+        <li><strong>Neon</strong> hosts the PostgreSQL database that holds the records above.</li>
+        <li><strong>Cloudflare R2</strong> stores the encrypted files. Recipients download encrypted data from R2 using short-lived links, so Cloudflare sees their IP address.</li>
+        <li><strong>Cloudflare Turnstile</strong> checks that an uploader is a person. It runs in a separate tab before upload, and Cloudflare handles that check under its own privacy policy.</li>
+      </ul>
+      <p>These providers can keep their own infrastructure logs and backups under their own policies.</p>
+
+      <h2>No cookies or tracking</h2>
+      <p>VaultDrop itself sets no cookies and uses no analytics or advertising trackers.</p>
+
+      <h2>Share links</h2>
+      <p>Anyone with a full share link, and its password if it has one, can open the file until it expires or runs out. Chat apps, email and clipboard history can keep copies of the link. Every shared link shows the same generic preview, so a preview reveals nothing about the file.</p>
+
+      <h2>Questions</h2>
+      <p>Write to <a href="mailto:contact@example.com">contact@example.com</a>. VaultDrop has no accounts and cannot match records to a person, so include the link ID, the part between <code>/f/</code> and <code>#</code>, if your question is about a specific share.</p>
+      <p class="legal-updated">Last updated 13 December 2026.</p>
+    </article>
+  </main>
+  <footer class="site-footer">
+    <nav class="site-shell footer-links" aria-label="Site links">
+      <a class="footer-text" href="/privacy">Privacy</a>
+      <a class="footer-text" href="/terms">Terms</a>
+      <a class="footer-text" href="/abuse">Abuse and contact</a>
+      <a class="footer-source" href="https://github.com/ayusdass/vaultdrop" target="_blank"
+         rel="noopener noreferrer">View source on GitHub</a>
+    </nav>
+  </footer>
+</body>
+</html>
