@@ -627,6 +627,10 @@ body:has(#upload-progress[hidden]):has(#share[hidden]):has(#password-settings[hi
 .scene-icon { margin-bottom: var(--space-4); }
 .scene h1 { margin-bottom: var(--space-4); text-wrap: balance; }
 .notice { margin-bottom: var(--space-6); color: var(--muted); font-size: 1.075rem; }
+.challenge-scene { width: min(100% - 2rem, 34rem); text-align: center; }
+.challenge-panel { display: grid; justify-items: center; }
+.challenge-panel #widget { display: grid; place-items: center; min-height: 4.1rem; max-width: 100%; }
+.challenge-note { margin-top: var(--space-5); }
 #file-name, #watermark-label, .view-panel > p:first-child { overflow-wrap: anywhere; }
 #decrypted-file button { margin-top: var(--space-3); }
 #preview-note { margin-top: var(--space-2); }

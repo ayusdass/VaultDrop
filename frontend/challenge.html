@@ -1,11 +1,34 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Upload verification · VaultDrop</title>
-<h1>Verify your upload</h1>
-<div id="widget" data-sitekey="<!--sitekey-->"></div>
-<p id="challenge-status" role="status">Complete the check, then return to VaultDrop.</p>
-<script src="/static/challenge-bridge.js" defer></script>
-<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer></script>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Upload verification · VaultDrop</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon.png">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/static/brand/favicon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/brand/apple-touch-icon.png">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-shell header-inner">
+      <span class="wordmark">
+        <img src="/static/brand/vaultdrop-icon.svg" alt="" width="32" height="32">
+        <span><span class="wordmark-vault">Vault</span><span class="wordmark-drop">Drop</span></span>
+      </span>
+    </div>
+  </header>
+  <main id="main" class="scene challenge-scene">
+    <span class="icon-tile scene-icon glyph glyph-lock" aria-hidden="true"></span>
+    <h1>Verify your upload</h1>
+    <p class="notice">A quick check from Cloudflare keeps bots from abusing VaultDrop. It usually finishes on its own in a few seconds.</p>
+    <section class="panel challenge-panel" aria-label="Verification">
+      <div id="widget" data-sitekey="<!--sitekey-->"></div>
+      <p id="challenge-status" class="status" role="status">Complete the check, then return to VaultDrop.</p>
+    </section>
+    <p class="option-note challenge-note">This tab closes by itself when the check passes. Your file stays in the other tab and is not sent anywhere yet.</p>
+  </main>
+  <script src="/static/challenge-bridge.js" defer></script>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer></script>
+</body>
 </html>
