@@ -466,6 +466,27 @@ textarea {
 .view-settings .option-fields, #view-eligibility { margin-bottom: var(--space-3); }
 #unlock-settings { margin-bottom: var(--space-4); }
 #upload-challenge { display: grid; justify-items: start; }
+#upload-challenge[data-state] #captcha-status { display: flex; align-items: center; gap: var(--space-2); }
+#upload-challenge[data-state="waiting"] #captcha-status::before {
+  content: "";
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+}
+#upload-challenge[data-state="verified"] #captcha-status::before {
+  content: "";
+  flex: none;
+  width: .4rem;
+  height: .8rem;
+  margin-inline: .3rem;
+  border: solid var(--accent);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+  translate: 0 -.1rem;
+}
 
 .metadata-report, .upload-progress, .status:not(:empty) {
   padding: var(--space-3) var(--space-4);
@@ -777,6 +798,17 @@ button:not(.secondary, .danger, :disabled), .button:not(.secondary) { box-shadow
   .scene > :nth-child(3) { animation-delay: .12s; }
   .scene > :nth-child(n + 4) { animation-delay: .18s; }
 
+  /* Verification: the home page shows a spinner while the check runs in its own tab, then a check mark.
+     The verification tab opens with its glass card melting in and the Cloudflare box glowing softly. */
+  #upload-challenge[data-state] #captcha-status { animation: liquid-in .5s var(--ease-out) both; }
+  #upload-challenge[data-state="waiting"] #captcha-status::before { animation: spin .8s linear infinite; }
+  #upload-challenge[data-state="verified"] #captcha-status { animation: liquid-back .6s var(--ease-out) .2s both; }
+  #upload-challenge[data-state="verified"] #captcha-status::before { animation: pop .45s var(--ease-out) .5s both; }
+  #upload-challenge[data-state="verified"] ~ #upload-button { animation: glow-once 1.2s var(--ease-out) .6s; }
+  .challenge-scene > .scene-icon { animation: pop .6s var(--ease-out) both; }
+  .challenge-scene > .challenge-panel { animation: liquid-in .8s var(--ease-out) .15s both; }
+  .challenge-panel #widget { border-radius: .4rem; animation: glow 1.8s ease-in-out 1s infinite alternate; }
+
   /* Idle motion in the illustration: the file cards float and the sparks breathe */
   .art-card-front { animation: float 6s ease-in-out infinite alternate; }
   .art-card-back { animation: float 7s ease-in-out -3s infinite alternate-reverse; }
@@ -837,11 +869,19 @@ button:not(.secondary, .danger, :disabled), .button:not(.secondary) { box-shadow
 @keyframes breathe { to { scale: 1.5; opacity: .55; } }
 @keyframes breathe-orbit { to { scale: 1.06; } }
 @keyframes shimmer { 50% { background-position: 100% 0; } }
+@keyframes spin { to { rotate: 1turn; } }
+@keyframes glow { to { box-shadow: 0 0 0 .45rem rgb(31 90 66 / .12); } }
 @keyframes drift { to { translate: 4vmax -3vmax; rotate: 6deg; } }
 @keyframes lift-front { to { rotate: -10deg; scale: 1.06; } }
 @keyframes lift-back { to { rotate: 8deg; } }
 @keyframes liquid-right { 35% { scale: 1.22 .86; } 65% { scale: .95 1.05; } 100% { scale: 1; } }
 @keyframes liquid-left { 35% { scale: 1.22 .86; } 65% { scale: .95 1.05; } 100% { scale: 1; } }
+@keyframes glow-once { 40% { box-shadow: 0 0 0 .5rem rgb(31 90 66 / .18); } }
+/* Same as liquid-in, under its own name so the status melts in again when the person returns verified. */
+@keyframes liquid-back {
+  from { opacity: 0; filter: blur(10px); scale: .96 .9; translate: 0 .6rem; border-radius: 2rem; }
+  60% { filter: blur(0); }
+}
 @keyframes liquid-in {
   from { opacity: 0; filter: blur(10px); scale: .96 .9; translate: 0 .6rem; border-radius: 2rem; }
   60% { filter: blur(0); }

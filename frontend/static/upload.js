@@ -83,12 +83,14 @@ if (challenge) {
     challengeChannel.onmessage = ({data}) => {
       if (data?.type !== "vaultdrop-turnstile" || typeof data.token !== "string") return;
       challengeToken = data.token;
+      challenge.dataset.state = challengeToken ? "verified" : "failed";
       captchaStatus.textContent = challengeToken
         ? "Upload verified."
         : "Verification failed. Open a new check to try again.";
       challengeChannel.close();
     };
     window.open(`/challenge#${nonce}`, "_blank", "noopener,noreferrer");
+    challenge.dataset.state = "waiting";
     captchaStatus.textContent = "Finish verification in the new tab.";
   });
 }
@@ -495,6 +497,7 @@ form.addEventListener("submit", async (event) => {
     syncMode();
     if (challenge) {
       challengeToken = "";
+      delete challenge.dataset.state;
       document.querySelector("#captcha-status").textContent = "";
     }
   }
