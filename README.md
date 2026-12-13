@@ -4,9 +4,18 @@ VaultDrop is a zero-knowledge file-sharing app. The sender's browser checks file
 
 ## Demo
 
-[Watch the 54-second walkthrough](docs/vaultdrop-demo.mp4). It shows VaultDrop removing sample metadata, sharing a file for one download, and blocking reuse of the link.
+**Version 2.0** adds liquid glass panels and scroll animations. See the [changelog](CHANGELOG.md) for details.
 
-![VaultDrop landing page and upload form](docs/images/vaultdrop-preview.png)
+[Watch the version 2 walkthrough](docs/vaultdrop-v2-demo.mp4). It shows the new design, the scroll animations, VaultDrop removing sample metadata, sharing a file for one download, and blocking reuse of the link.
+
+![VaultDrop 2.0 scroll animations](docs/images/vaultdrop-v2-scroll.gif)
+
+<p>
+  <img src="docs/images/vaultdrop-v2-preview.png" alt="VaultDrop 2.0 landing page on desktop" width="68%">
+  <img src="docs/images/vaultdrop-v2-phone.png" alt="VaultDrop 2.0 landing page on a phone" width="28%">
+</p>
+
+Version 1.0: [watch the 54-second walkthrough](docs/vaultdrop-demo.mp4) or [see the landing page](docs/images/vaultdrop-preview.png).
 
 ## Features
 
