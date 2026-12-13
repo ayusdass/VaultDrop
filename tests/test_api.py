@@ -792,12 +792,13 @@ def test_only_homepage_has_developer_links_and_opens_them_safely(client):
 
     footer, = re.findall(r"<footer\b[^>]*>.*?</footer>", home.text, re.S)
     markup = ElementTree.fromstring(footer)
-    links = markup.findall(".//a")
+    links = [link for link in markup.findall(".//a") if link.get("href").startswith("https:")]
     assert [(link.get("href"), link.get("aria-label")) for link in links] == [
         ("https://github.com/ayusdass", "Ayus's GitHub profile"),
         ("https://www.instagram.com/ayusdass", "Ayus's Instagram profile"),
         ("https://github.com/ayusdass/vaultdrop", "View source on GitHub"),
     ]
+    assert [link.get("href") for link in markup.findall(".//a")][2:5] == ["/privacy", "/terms", "/abuse"]
     for link in [source_link, *links]:
         assert link.get("target") == "_blank"
         assert set(link.get("rel").split()) == {"noopener", "noreferrer"}
@@ -815,6 +816,31 @@ def test_only_homepage_has_developer_links_and_opens_them_safely(client):
         assert "<footer" not in page.text
         assert not re.search(r'<a\b[^>]*\bhref="(?:https?:)?//', page.text, re.I)
         assert page.headers["referrer-policy"] == "no-referrer"
+
+
+def test_legal_pages_and_link_previews(client):
+    import re
+
+    browser, _, _ = client
+    for path in ("/privacy", "/terms", "/abuse"):
+        page = browser.get(path)
+        assert page.status_code == 200 and "default-src 'none'" in page.headers["content-security-policy"]
+        assert f'<meta property="og:url" content="http://testserver{path}">' in page.text
+        footer, = re.findall(r"<footer\b[^>]*>.*?</footer>", page.text, re.S)
+        assert all(href in footer for href in ('href="/privacy"', 'href="/terms"', 'href="/abuse"'))
+    assert browser.get("/static/brand/og-image.png").headers["content-type"] == "image/png"
+
+    file_id, _ = publish(browser)
+    bundle_id, *_ = publish_bundle(browser)
+    previews = set()
+    for share_id in (file_id, bundle_id):
+        page = browser.get(f"/f/{share_id}").text
+        tags = re.findall(r'<meta (?:property="og:|name="(?:twitter|robots|description))[^>]*>', page)
+        assert share_id not in "".join(tags)
+        assert '<meta property="og:image" content="http://testserver/static/brand/og-image.png">' in tags
+        assert '<meta name="robots" content="noindex">' in tags
+        previews.add(tuple(tags))
+    assert len(previews) == 1
 
 
 def test_storage_reservation_is_released_when_abandoned_parts_are_deleted(client, monkeypatch):

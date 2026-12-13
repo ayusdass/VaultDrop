@@ -36,7 +36,7 @@ def rate_group(path: str) -> str:
         return "manage"
     if path == "/api/reports":
         return "report"
-    if path in ("/", "/challenge", "/unavailable", "/admin", "/api/config") or path.startswith(("/f/", "/manage/")):
+    if path in ("/", "/challenge", "/unavailable", "/api/config", "/privacy", "/terms", "/abuse", "/admin") or path.startswith(("/f/", "/manage/")):
         return "pages"
     return "other"
 

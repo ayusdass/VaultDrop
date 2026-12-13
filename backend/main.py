@@ -228,7 +228,22 @@ def home(request: Request):
             '<div id="upload-challenge"><button id="open-challenge" type="button" class="secondary">'
             'Verify upload</button><p id="captcha-status" class="status" role="status"></p></div>'
         )
-    return page("index.html", challenge=challenge, maxbytes=str(request.app.state.settings.max_file_bytes))
+    return page(
+        "index.html", challenge=challenge, maxbytes=str(request.app.state.settings.max_file_bytes),
+        origin=public_origin(request),
+    )
+
+
+def public_origin(request: Request) -> str:
+    # Link previews need absolute URLs. Production always sets APP_ORIGIN.
+    return escape(request.app.state.settings.app_origin or str(request.base_url).rstrip("/"), quote=True)
+
+
+@app.get("/privacy", include_in_schema=False)
+@app.get("/terms", include_in_schema=False)
+@app.get("/abuse", include_in_schema=False)
+def legal_page(request: Request):
+    return page(f"{request.url.path.strip('/')}.html", origin=public_origin(request))
 
 
 @app.get("/challenge", include_in_schema=False)
@@ -268,7 +283,7 @@ def share_page(file_id: str, request: Request):
         "download.html", delivery="bundle" if request.state.bundle_page else "single",
         size=str(approximate_file_bytes(share.size_bytes, share.envelope_version)), uses=uses_left,
         unit="session" if request.state.bundle_page else "view" if share.view_only else "download",
-        expires=share.expires_at.isoformat() if share.expires_at else "",
+        expires=share.expires_at.isoformat() if share.expires_at else "", origin=public_origin(request),
     )
 
 
