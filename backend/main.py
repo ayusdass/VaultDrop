@@ -226,7 +226,9 @@ def home(request: Request):
             '<div id="upload-challenge"><button id="open-challenge" type="button" class="secondary">'
             'Verify upload</button><p id="captcha-status" class="status" role="status"></p></div>'
         )
-    return page("index.html", challenge=challenge, maxbytes=str(request.app.state.settings.max_file_bytes))
+    settings = request.app.state.settings
+    return page("index.html", challenge=challenge, maxbytes=str(settings.max_file_bytes),
+                email="on" if settings.brevo_api_key else "")
 
 
 @app.get("/challenge", include_in_schema=False)

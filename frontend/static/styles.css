@@ -376,7 +376,7 @@ button.danger:not(:disabled):hover { background: var(--error-surface); }
 
 .share-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
 .share-options label, .option-fields { display: grid; gap: var(--space-2); }
-:is(select, input[type="number"], input[type="text"], input[type="password"]) {
+:is(select, input[type="number"], input[type="text"], input[type="password"], input[type="email"], input[type="url"]) {
   width: 100%;
   min-width: 0;
   min-height: 2.75rem;

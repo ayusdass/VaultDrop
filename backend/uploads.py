@@ -17,6 +17,7 @@ from .envelope import (
     BUNDLE_MANIFEST_BYTES, BUNDLE_VERSION, ENVELOPE_VERSION, bundle_part_size, chunk_count,
     envelope_size, member_chunks, member_size, part_key, part_size, read_file_size,
 )
+from .notifications import valid_email, valid_webhook
 from .security import reserve_upload
 from .turnstile import verify_turnstile
 from .models import ShareManagement, SharedFile, UploadSession
@@ -34,6 +35,8 @@ class CreateUpload(BaseModel):
     download_limit: int = Field(1, ge=1, le=100)
     view_only: bool = False
     turnstile_token: str | None = Field(None, max_length=2048)
+    notify_email: str | None = Field(None, max_length=254)
+    notify_webhook: str | None = Field(None, max_length=2048)
 
 
 class UploadStatus(BaseModel):
@@ -118,6 +121,8 @@ def create_session(request: Request, options: CreateUpload) -> dict:
             expiry_hours=options.expiry_hours,
             download_limit=options.download_limit,
             view_only=options.view_only,
+            notify_email=options.notify_email or None,
+            notify_webhook=options.notify_webhook or None,
             received_parts=0,
             completed=False,
         )
@@ -149,6 +154,10 @@ async def start_upload(request: Request):
         size = sum(map(member_size, load.member_sizes)) if load.member_sizes else load.file_size
     except ValueError:
         raise HTTPException(400, "Invalid encrypted member length.") from None
+    if load.notify_email and (not request.app.state.settings.brevo_api_key or not valid_email(load.notify_email)):
+        raise HTTPException(400, "Enter a valid notification email address.")
+    if load.notify_webhook and not valid_webhook(load.notify_webhook):
+        raise HTTPException(400, "Use a public HTTPS webhook URL.")
     if size > request.app.state.settings.max_file_bytes:
         raise HTTPException(413, "File exceeds the upload size limit.")
     if load.view_only and size > MAX_VIEW_BYTES:

@@ -117,6 +117,13 @@ In the Cloudflare dashboard, open **Turnstile → Add widget**. Give the widget 
 2. For Render, create a license key under **Manage License Keys**. Add your account ID and key to the service's environment as `MAXMIND_ACCOUNT_ID` and `MAXMIND_LICENSE_KEY`, and set `GEOIP_COUNTRY_DB=var/geoip/GeoLite2-Country.mmdb`. Redeploy. The build downloads the current Country database and installs it locally. Rebuild periodically to refresh the database under MaxMind's terms. [MaxMind database downloads and updates](https://dev.maxmind.com/geoip/updating-databases/)
 3. The access log displays **Unknown** for unconfigured lookups, private addresses, and addresses with no country match. Access records contain the country code, time, coarse browser and device type, and whether a view or download was recorded. VaultDrop discards the full IP after processing the request and uses a keyed identifier for quotas.
 
+## Optional download notifications
+
+Senders can opt in at upload time to hear when a share is downloaded or opened. A notification carries only the action, the time, the country if GeoLite2 is configured, the use count, and the first 8 characters of the share ID. It never carries the file, its name, the full share ID, or the key. Each email address or webhook URL gets at most 20 notifications an hour.
+
+- **Webhooks** need no setup. VaultDrop posts JSON to public HTTPS URLs on port 443 only. It resolves the host and refuses private, loopback, and link-local addresses, does not follow redirects, and gives up after 5 seconds.
+- **Email** uses the Brevo HTTPS API, since Render's free tier blocks SMTP ports. Create a free Brevo account, verify a sender address under **Senders, Domains & Dedicated IPs → Senders**, then create a key under **SMTP & API → API Keys**. Set `BREVO_API_KEY` to the key and `NOTIFY_EMAIL_FROM` to the verified sender. Without both, the email option stays hidden. [Brevo API keys](https://help.brevo.com/hc/en-us/articles/209467485)
+
 ## Deploy to Render
 
 The Blueprint configures a free web service that auto-deploys from GitHub after its checks pass. Create the PostgreSQL database separately so the app can use a restricted runtime role and the operator can keep the migration credentials off the web service. [Render Blueprint reference](https://render.com/docs/blueprint-spec)

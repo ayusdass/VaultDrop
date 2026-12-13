@@ -56,16 +56,18 @@ def client_type(user_agent: str) -> tuple[str, str]:
     return browser, device
 
 
-def record_access(db: Session, request: Request, file_id: str, action: str) -> None:
+def record_access(db: Session, request: Request, file_id: str, action: str) -> str | None:
     browser, device = client_type(request.headers.get("user-agent", ""))
     address = client_address(request)
     host = str(address) if address is not None else None
+    country = country_code(request.app.state.country_reader, host)
     db.add(AccessEvent(
         id=secrets.token_hex(16),
         file_id=file_id,
         action=action,
         occurred_at=func.clock_timestamp(),
-        country=country_code(request.app.state.country_reader, host),
+        country=country,
         browser=browser,
         device=device,
     ))
+    return country

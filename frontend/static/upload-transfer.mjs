@@ -78,7 +78,7 @@ function sendPart(path, token, part, onProgress) {
   });
 }
 
-export async function uploadFile(file, {expiryHours, downloadLimit, viewOnly, recipientLabel, password, turnstileToken, onPause, onStage, onProgress, onFileProgress}) {
+export async function uploadFile(file, {expiryHours, downloadLimit, viewOnly, recipientLabel, password, turnstileToken, notifyEmail, notifyWebhook, onPause, onStage, onProgress, onFileProgress}) {
   const single = file.items ? null : await prepareUpload(file, {viewOnly, recipientLabel, password});
   const sizes = file.items
     ? {member_sizes: file.items.map(item => ciphertextSize(item.file))}
@@ -89,6 +89,7 @@ export async function uploadFile(file, {expiryHours, downloadLimit, viewOnly, re
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({
       ...sizes, expiry_hours: expiryHours, download_limit: downloadLimit, view_only: viewOnly, turnstile_token: turnstileToken,
+      notify_email: notifyEmail, notify_webhook: notifyWebhook,
     }),
   }), onPause);
   const {upload_id: id, upload_token: token, manage_token: manageToken} = session;
