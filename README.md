@@ -4,18 +4,20 @@ VaultDrop is a zero-knowledge file-sharing app. The sender's browser checks file
 
 ## Demo
 
-**Version 2.0** adds liquid glass panels and scroll animations. See the [changelog](CHANGELOG.md) for details.
+**Version 3.0** adds one-time secret notes, an encrypted My shares list, download alerts and Privacy, Terms and Abuse pages. See the [changelog](CHANGELOG.md) for details.
 
-[Watch the version 2 walkthrough](docs/vaultdrop-v2-demo.mp4). It shows the new design, the scroll animations, VaultDrop removing sample metadata, sharing a file for one download, and blocking reuse of the link.
+[Watch the version 3 walkthrough](docs/vaultdrop-v3-demo.mp4). It writes a secret note, saves the share to My shares, shows the download alert option, opens the note once as the recipient, and shows that the link no longer works.
 
-![VaultDrop 2.0 scroll animations](docs/images/vaultdrop-v2-scroll.gif)
+![Sharing and reading a VaultDrop secret note](docs/images/vaultdrop-v3-notes.gif)
 
 <p>
-  <img src="docs/images/vaultdrop-v2-preview.png" alt="VaultDrop 2.0 landing page on desktop" width="68%">
-  <img src="docs/images/vaultdrop-v2-phone.png" alt="VaultDrop 2.0 landing page on a phone" width="28%">
+  <img src="docs/images/vaultdrop-v3-note-form.png" alt="Note option with My shares and download alerts turned on" width="34%">
+  <img src="docs/images/vaultdrop-v3-note-read.png" alt="Recipient reading a secret note once" width="62%">
 </p>
 
-Version 1.0: [watch the 54-second walkthrough](docs/vaultdrop-demo.mp4) or [see the landing page](docs/images/vaultdrop-preview.png).
+![My shares list with Manage and Remove buttons](docs/images/vaultdrop-v3-my-shares.png)
+
+Version 2.0: [watch the walkthrough](docs/vaultdrop-v2-demo.mp4), see the [scroll animations](docs/images/vaultdrop-v2-scroll.gif) or the [landing page](docs/images/vaultdrop-v2-preview.png). Version 1.0: [watch the 54-second walkthrough](docs/vaultdrop-demo.mp4).
 
 ## Features
 
@@ -25,6 +27,10 @@ Version 1.0: [watch the 54-second walkthrough](docs/vaultdrop-demo.mp4) or [see 
 - **Resumable transfers.** Uploads use 5 MB chunks and resume after a dropped connection while the sender keeps the tab open. The default total size limit is 500 MB. Recipients decrypt one chunk at a time. Compatible browsers save directly to disk. Other browsers use an in-memory fallback up to 32 MiB.
 - **Sharing controls.** Links expire after one hour, one day, or seven days. A limit of 1–100 controls downloads, views, or multi-file sessions. The default is 1. A private manage link lets the sender revoke the share and view a country-level access log.
 - **View-only sharing.** A single compatible image or PDF displays on a canvas with the recipient label and UTC date. The viewer caps source files at 32 MiB and shows a still frame for animated images.
+- **Secret notes.** Switch to **Note** to share an encrypted message that can be read once. The link stops working and the note is deleted after it is opened.
+- **My shares.** Optionally keep a list of your shares and their manage links in this browser, encrypted with a non-extractable key. Nothing extra is sent to the server.
+- **Download alerts.** Optionally get an email (Brevo) or webhook call when a share is downloaded or opened. See [Optional download notifications](#optional-download-notifications).
+- **Policy pages.** `/privacy`, `/terms` and `/abuse` explain what the server keeps and how to report a share.
 - **Abuse controls.** Production uploads require Turnstile. VaultDrop also applies IP-based request limits, daily upload quotas, and a storage cap. Recipients can report abuse.
 
 ## Architecture

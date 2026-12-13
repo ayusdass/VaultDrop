@@ -1,8 +1,28 @@
 # Changelog
 
-## Unreleased
+## v3.0.0 (2026-12-13)
 
+VaultDrop 3.0 adds secret notes, a private list of your shares, download alerts and public policy pages. Encryption works the same way as in 2.0: the server still never sees your files, notes or keys.
+
+[Watch the version 3 walkthrough](docs/vaultdrop-v3-demo.mp4)
+
+![Writing a secret note in VaultDrop 3.0](docs/images/vaultdrop-v3-note-form.png)
+
+### Sharing
+- Secret notes. Switch the upload card from **File** to **Note** to share a message of up to 10,000 characters. The note is encrypted in your browser, can be read once, and is deleted after it is opened.
+- My shares. Tick **Remember in My shares on this device** to keep a list of your shares with a **Manage** button for each. The list stays in this browser, encrypted with a key that can't leave it, and nothing extra is sent to VaultDrop. **Clear all and turn off** removes it.
+- Download alerts. Tick **Notify me when it's opened** to get an email or a webhook call each time a share is downloaded or opened. An alert carries the time, the use count and, when known, the country. It never includes the file, its name or its key.
 - Share passwords now need at least 4 characters (was 8). Longer passwords are still safer.
+
+### Site
+- New Privacy, Terms and Abuse pages, linked from the footer, with the contact address vaultdrop2026@gmail.com.
+- Shared links show a VaultDrop preview card in chat apps and social sites.
+
+### Running VaultDrop
+- An `/admin` view lists abuse reports and lets the operator revoke a reported share. It stays off until `ADMIN_TOKEN_SHA256` is set.
+- Expired and used-up files are also cleaned up by a GitHub Actions schedule every 30 minutes, so cleanup runs even while the free Render service sleeps.
+- Country lookup uses MaxMind GeoLite2 and only trusts forwarding headers from configured proxies (`TRUSTED_PROXY_CIDRS`).
+- CI runs a browser end-to-end test that shares a file through a one-time link and checks that the link is refused on second use.
 
 ## v2.0.0 (2026-12-13)
 
