@@ -43,6 +43,7 @@ if (id) {
 }
 const heading = document.querySelector("#file-heading");
 const notice = document.querySelector("#file-notice");
+const shareFacts = document.querySelector("#share-facts");
 let viewerActivated = false;
 
 function activateViewer() {
@@ -87,6 +88,54 @@ async function saveToDisk(handle, download) {
   }
 }
 
+function formatBytes(bytes) {
+  if (bytes < 1000) return `${bytes} B`;
+  const [unit, label] = bytes < 1e6 ? [1e3, "KB"] : bytes < 1e9 ? [1e6, "MB"] : [1e9, "GB"];
+  return `${Number((bytes / unit).toFixed(1))} ${label}`;
+}
+
+// Tell recipients what opening the link costs before they spend a use.
+function showShareFacts() {
+  const facts = shareFacts;
+  const {size, uses, unit, expires} = facts.dataset;
+  const parts = [];
+  if (/^\d+$/.test(size)) parts.push(`About ${formatBytes(Number(size))}`);
+  if (expires && !Number.isNaN(Date.parse(expires))) {
+    parts.push(`Expires ${new Date(expires).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"})}`);
+  }
+  const left = /^\d+$/.test(uses) ? Number(uses) : null;
+  if (left !== null) parts.push(`${left} ${unit}${left === 1 ? "" : "s"} left`);
+  let text = parts.join(" · ");
+  if (left === 1) {
+    text += unit === "session"
+      ? ". This is the last session: once you open the files, the link stops working for anyone else."
+      : `. This is the last ${unit}: once the file ${unit === "view" ? "opens" : "downloads"}, the link stops working.`;
+  }
+  facts.textContent = text;
+  facts.hidden = !text;
+}
+
+function showNote(text) {
+  decryptedFile.remove();
+  document.title = "Secret note · VaultDrop";
+  heading.textContent = "Secret note";
+  notice.textContent = "This note has been opened and the link no longer works. Copy it before you close this tab.";
+  document.querySelector("#note-text").textContent = text;
+  const copy = document.querySelector("#copy-note");
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      status.textContent = "Note copied.";
+    } catch {
+      status.textContent = "Select the note to copy it.";
+    }
+  });
+  decryptButton.hidden = shareFacts.hidden = true;
+  document.querySelector("#note").hidden = false;
+  status.textContent = "";
+  copy.focus();
+}
+
 async function enableDownload() {
   let key;
   const fragment = window.location.hash;
@@ -117,6 +166,7 @@ async function enableDownload() {
     notice.textContent = "Opening the file list uses one session, even if you don’t save anything. Keep this tab open. Reloading loses access on a one-use link.";
     decryptButton.textContent = "Open files";
   }
+  showShareFacts();
   decryptButton.hidden = false;
 
   async function fetchEncrypted(section) {
@@ -133,7 +183,7 @@ async function enableDownload() {
     const download = await fetchEncrypted("download");
     if (!download) return null;
     try {
-      if (download.size !== fileSize || download.metadata.viewOnly ||
+      if (download.size !== fileSize || download.metadata.viewOnly || download.metadata.note !== metadata.note ||
           download.metadata.mimeType !== metadata.mimeType || download.metadata.name !== metadata.name) {
         throw new EncryptedFileError("The encrypted file details changed.");
       }
@@ -161,7 +211,7 @@ async function enableDownload() {
       }
       if (receiver) {
         await receiver.open(key);
-        decryptButton.hidden = true;
+        decryptButton.hidden = shareFacts.hidden = true;
         notice.textContent = "Choose a file to download, or save them all in order.";
         status.textContent = "";
         return;
@@ -187,9 +237,17 @@ async function enableDownload() {
           throw new EncryptedFileError("View metadata changed.");
         }
         await showViewer(viewer, download);
-        decryptButton.hidden = true;
+        decryptButton.hidden = shareFacts.hidden = true;
         viewer.hidden = false;
         status.textContent = "";
+        return;
+      }
+
+      if (metadata.note) {
+        status.textContent = "Opening the note…";
+        const blob = await bufferFile();
+        if (!blob) return;
+        showNote(await blob.text());
         return;
       }
 
@@ -206,7 +264,7 @@ async function enableDownload() {
 
       filename.textContent = metadata.name;
       previewButton.hidden = previewNote.hidden = fileSize > MEMORY_LIMIT || !VIEW_TYPES.has(metadata.mimeType);
-      decryptButton.hidden = true;
+      decryptButton.hidden = shareFacts.hidden = true;
       decryptedFile.hidden = false;
       status.textContent = directSave ? "Choose where to save the file." : "File decrypted and ready to save.";
     } catch (error) {

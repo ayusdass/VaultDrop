@@ -4,9 +4,18 @@ VaultDrop is a zero-knowledge file-sharing app. The sender's browser checks file
 
 ## Demo
 
-[Watch the 54-second walkthrough](docs/vaultdrop-demo.mp4). It shows VaultDrop removing sample metadata, sharing a file for one download, and blocking reuse of the link.
+**Version 2.0** adds liquid glass panels and scroll animations. See the [changelog](CHANGELOG.md) for details.
 
-![VaultDrop landing page and upload form](docs/images/vaultdrop-preview.png)
+[Watch the version 2 walkthrough](docs/vaultdrop-v2-demo.mp4). It shows the new design, the scroll animations, VaultDrop removing sample metadata, sharing a file for one download, and blocking reuse of the link.
+
+![VaultDrop 2.0 scroll animations](docs/images/vaultdrop-v2-scroll.gif)
+
+<p>
+  <img src="docs/images/vaultdrop-v2-preview.png" alt="VaultDrop 2.0 landing page on desktop" width="68%">
+  <img src="docs/images/vaultdrop-v2-phone.png" alt="VaultDrop 2.0 landing page on a phone" width="28%">
+</p>
+
+Version 1.0: [watch the 54-second walkthrough](docs/vaultdrop-demo.mp4) or [see the landing page](docs/images/vaultdrop-preview.png).
 
 ## Features
 
@@ -226,7 +235,7 @@ To change a limit, open **Render → VaultDrop → Environment**, add or edit th
 
 A multi-file share counts as one upload. Quotas include its padded 512 KiB manifest and authentication tags. Bundle manifest requests use the delivery rate limit (90 per minute). Member requests and manifest retries use the transfer limit (420 per minute). The storage cap counts stored ciphertext plus space reserved for uploads in progress. The per-IP quotas reset at midnight UTC. Either daily limit can stop a new upload, and the byte quota includes encryption overhead. Upload requests also have fixed per-minute limits of 16 session starts and 360 requests to upload-session routes.
 
-Render forwards visitor addresses in `X-Forwarded-For`. For per-visitor quotas and country lookup, set `TRUSTED_PROXY_CIDRS` to verified ingress proxy ranges for your deployment, including the trusted hops closest to the app. VaultDrop processes the forwarded chain only when the immediate peer is trusted. With no trusted proxy configured, the app uses the socket peer, so visitors behind the same proxy can share limits and country can be **Unknown**. [How Render forwards visitor IPs](https://render.com/articles/how-render-handles-ddos-attacks)
+Render forwards visitor addresses in `X-Forwarded-For`. For per-visitor quotas and country lookup, set `TRUSTED_PROXY_CIDRS` to verified ingress proxy ranges for your deployment, including the trusted hops closest to the app. VaultDrop processes the forwarded chain only when the immediate peer is trusted. With no trusted proxy configured, the app uses the socket peer, so visitors behind the same proxy can share limits and country can be **Unknown**. In that case the app logs a startup warning in production. To check a deployment, open a test share from a phone on mobile data and look at its manage page: with GeoLite2 configured, a country of **Unknown** means the forwarded address is not being used. [How Render forwards visitor IPs](https://render.com/articles/how-render-handles-ddos-attacks)
 
 ## Troubleshooting
 

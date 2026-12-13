@@ -26,7 +26,7 @@ from .controls import (
     LEASE_HEARTBEAT_SECONDS, admit_download, first_key, manage_router,
     published_share, release_lease, renew_lease,
 )
-from .envelope import BUNDLE_VERSION, METADATA_PART_BYTES, part_key
+from .envelope import BUNDLE_VERSION, METADATA_PART_BYTES, approximate_file_bytes, part_key
 from .integrity import MANIFEST, MAP_CSP, IntegrityStaticFiles, page, verify_assets
 from .reports import router as reports_router
 from .security import enforce_rate, rate_group, verify_database_role
@@ -116,6 +116,11 @@ async def lifespan(app: FastAPI):
         if settings.production:
             logging.getLogger("uvicorn.access").disabled = True
             await run_in_threadpool(verify_database_role, engine)
+            if not settings.trusted_proxies:
+                log.warning(
+                    "TRUSTED_PROXY_CIDRS is empty: every visitor behind the host's proxy shares one "
+                    "upload quota and rate limit, and countries show as Unknown."
+                )
         country_db = settings.geoip_country_db
         with maxminddb.open_database(str(country_db)) if country_db else nullcontext() as reader:
             app.state.country_reader = reader
@@ -254,11 +259,17 @@ def unavailable_page():
 
 @app.get("/f/{file_id}", include_in_schema=False)
 def share_page(file_id: str, request: Request):
-    share = published_share(request, file_id, viewed=True)
+    share = published_share(request, file_id)
     if share is None:
         return unavailable_page()
     request.state.bundle_page = share.envelope_version == BUNDLE_VERSION
-    return page("download.html", delivery="bundle" if request.state.bundle_page else "single")
+    uses_left = "" if share.download_limit is None else str(share.download_limit - share.downloads_used)
+    return page(
+        "download.html", delivery="bundle" if request.state.bundle_page else "single",
+        size=str(approximate_file_bytes(share.size_bytes, share.envelope_version)), uses=uses_left,
+        unit="session" if request.state.bundle_page else "view" if share.view_only else "download",
+        expires=share.expires_at.isoformat() if share.expires_at else "",
+    )
 
 
 @app.get("/admin", include_in_schema=False)

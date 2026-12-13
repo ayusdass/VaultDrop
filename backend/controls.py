@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from .access import record_access
 from .auth import FILE_ID_PATTERN, bearer_hash, token_hash
-from .envelope import BUNDLE_VERSION, ENVELOPE_VERSION, part_key
+from .envelope import BUNDLE_VERSION, ENVELOPE_VERSION, approximate_file_bytes, part_key
 from .models import AccessEvent, BundleClaim, DownloadLease, ShareManagement, SharedFile
 
 manage_router = APIRouter(prefix="/api/manage")
@@ -34,15 +34,12 @@ def first_key(share: SharedFile) -> str:
     return part_key(share.id, 0) if share.chunk_count is not None else share.id
 
 
-def published_share(request: Request, file_id: str, *, viewed: bool = False) -> SharedFile | None:
+def published_share(request: Request, file_id: str) -> SharedFile | None:
+    # Read-only: opening the page (or a chat app's link preview) is not an access.
     if FILE_ID_PATTERN.fullmatch(file_id) is None:
         return None
-    with request.app.state.sessions(expire_on_commit=False) as db, db.begin():
-        share = db.scalar(select(SharedFile).where(SharedFile.id == file_id, available_now()))
-        if (share is not None and viewed and share.envelope_version == ENVELOPE_VERSION
-                and not share.view_only and share.download_limit is not None):
-            record_access(db, request, share.id, "viewed")
-        return share
+    with request.app.state.sessions(expire_on_commit=False) as db:
+        return db.scalar(select(SharedFile).where(SharedFile.id == file_id, available_now()))
 
 
 def admit_download(request: Request, file_id: str, *, view_only: bool = False, signed: bool = False):
@@ -154,6 +151,7 @@ def manage_details(request: Request, file_id: str, offset: Annotated[int, Query(
             "expires_at": share.expires_at if share is not None else None,
             "downloads_used": share.downloads_used if share is not None else None,
             "download_limit": share.download_limit if share is not None else None,
+            "size_bytes": approximate_file_bytes(share.size_bytes, share.envelope_version) if share is not None else None,
             "events": [
                 {
                     "timestamp": event.occurred_at,

@@ -1,7 +1,9 @@
 import {uploadFile} from "./upload-transfer.mjs";
 import {thumbnail} from "./bundle.mjs";
 import {preloadCleaner, sanitizeFile} from "./metadata.mjs";
-import {detectViewType, MAX_FILES, normalizeRecipient, VIEW_MAX_BYTES} from "./file-types.mjs";
+import {detectViewType, MAX_FILES, NOTE_TYPE, normalizeRecipient, VIEW_MAX_BYTES} from "./file-types.mjs";
+import qrcode from "./vendor/qrcode-generator-2.0.4.mjs";
+import {indexedStore, shareList} from "./my-shares.mjs";
 
 const form = document.querySelector("#upload-form");
 const fileInput = document.querySelector("#file");
@@ -29,18 +31,31 @@ const passwordToggle = document.querySelector("#password-toggle");
 const passwordSettings = document.querySelector("#password-settings");
 const passwordInput = document.querySelector("#share-password");
 const challenge = document.querySelector("#upload-challenge");
+const shareAnother = document.querySelector("#share-another");
+const nativeShare = document.querySelector("#native-share");
+const qrCanvas = document.querySelector("#share-qr");
+const noteToggle = document.querySelector("#mode-note");
+const noteText = document.querySelector("#note-text");
+const MIN_PASSWORD_LENGTH = 8;
+let uploading = false;
+
+// Uploads resume only while this tab stays open, so confirm before leaving mid-upload.
+window.addEventListener("beforeunload", event => {
+  if (uploading) event.preventDefault();
+});
 let challengeToken = "";
 let challengeChannel;
 
 const uploadGuide = document.querySelector("#upload-guide");
 const guideDismissedKey = "vaultdrop-upload-guide-dismissed";
 try {
-  uploadGuide.open = localStorage.getItem(guideDismissedKey) !== "1";
+  // On small screens the open guide pushes the form below the fold.
+  uploadGuide.open = localStorage.getItem(guideDismissedKey) !== "1" && matchMedia("(width > 40rem)").matches;
 } catch {
-  uploadGuide.open = true;
+  uploadGuide.open = false;
 }
 uploadGuide.addEventListener("toggle", () => {
-  if (uploadGuide.open) return;
+  if (uploadGuide.open || !matchMedia("(width > 40rem)").matches) return;
   try {
     localStorage.setItem(guideDismissedKey, "1");
   } catch {
@@ -78,6 +93,7 @@ function updatePasswordOptions() {
   passwordInput.disabled = !passwordToggle.checked;
   passwordInput.required = passwordToggle.checked;
 }
+passwordInput.addEventListener("input", () => passwordInput.setCustomValidity(""));
 passwordToggle.addEventListener("change", () => {
   if (!passwordToggle.checked) passwordInput.value = "";
   updatePasswordOptions();
@@ -104,6 +120,17 @@ function updateViewOptions() {
 }
 
 viewOnlyToggle.addEventListener("change", updateViewOptions);
+
+// CSS shows the fields for the chosen mode. A note always burns after one read.
+function syncMode() {
+  limit.disabled = noteToggle.checked;
+  uploadButton.disabled = noteToggle.checked ? !noteText.value.trim() : !approvedFile;
+}
+for (const radio of form.elements.mode) radio.addEventListener("change", syncMode);
+noteText.addEventListener("input", () => {
+  if (noteToggle.checked) uploadButton.disabled = !noteText.value.trim();
+});
+syncMode(); // The browser may restore the Note choice on back navigation.
 recipient.addEventListener("input", () => recipient.setCustomValidity(""));
 
 function displayProgress(percent, speed) {
@@ -295,14 +322,19 @@ async function reviewSelection(items) {
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!approvedFile || uploadButton.disabled) return;
+  const note = noteToggle.checked;
+  if (uploadButton.disabled || (note ? !noteText.value.trim() : !approvedFile)) return;
   if (challenge && !challengeToken) {
     status.textContent = "Complete upload verification before creating the link.";
     return;
   }
   const password = passwordToggle.checked ? passwordInput.value : undefined;
-  if (passwordToggle.checked && !password) return;
-  const viewOnly = viewOnlyToggle.checked && Boolean(approvedViewType);
+  if (passwordToggle.checked && [...(password ?? "")].length < MIN_PASSWORD_LENGTH) {
+    passwordInput.setCustomValidity(`Use at least ${MIN_PASSWORD_LENGTH} characters.`);
+    passwordInput.reportValidity();
+    return;
+  }
+  const viewOnly = !note && viewOnlyToggle.checked && Boolean(approvedViewType);
   let recipientLabel;
   if (viewOnly) {
     try {
@@ -313,7 +345,8 @@ form.addEventListener("submit", async (event) => {
       return;
     }
   }
-  const file = viewOnly && approvedFile.type !== approvedViewType
+  const file = note ? new File([noteText.value], "note.txt", {type: NOTE_TYPE})
+    : viewOnly && approvedFile.type !== approvedViewType
     ? new File([approvedFile], approvedFile.name, {type: approvedViewType})
     : approvedFile;
   if (!globalThis.crypto?.subtle) {
@@ -321,9 +354,12 @@ form.addEventListener("submit", async (event) => {
     return;
   }
 
+  uploading = true;
   fileInput.disabled = true;
   for (const button of reportList.querySelectorAll("button")) button.disabled = true;
   uploadButton.disabled = true;
+  noteText.disabled = true;
+  for (const radio of form.elements.mode) radio.disabled = true;
   expiry.disabled = true;
   limit.disabled = true;
   viewOnlyToggle.disabled = true;
@@ -342,8 +378,9 @@ form.addEventListener("submit", async (event) => {
   try {
     const {id, fragment, manageToken} = await uploadFile(file, {
       expiryHours: Number(expiry.value),
-      downloadLimit: limit.valueAsNumber,
+      downloadLimit: note ? 1 : limit.valueAsNumber,
       viewOnly,
+      note,
       recipientLabel,
       password,
       turnstileToken: challengeToken || undefined,
@@ -371,17 +408,32 @@ form.addEventListener("submit", async (event) => {
     owner.hash = manageToken;
     manageLink.href = owner.href;
     manageLink.textContent = owner.href;
-    shareNote.textContent = viewOnly
+    shareNote.textContent = note
+      ? "Anyone with the full link can read the note once. After that the link stops working and the note is deleted."
+      : viewOnly
       ? "Anyone with the full link can open the watermarked view. Share it only with the intended recipient."
       : file.items ? "Opening the file list uses one session. Keep the tab open while saving files."
         : "Anyone with the full link can decrypt the file.";
     if (password) shareNote.textContent += " Send the password separately from the link.";
     passwordInput.value = "";
+    noteText.value = "";
+    if (rememberToggle.checked) {
+      const name = note ? "Secret note" : file.items
+        ? `${file.items[0].file.name}${file.items.length > 1 ? ` and ${file.items.length - 1} more` : ""}`
+        : file.name;
+      const now = Date.now();
+      await myShares.add({id, token: manageToken, name, size: file.size, createdAt: now,
+        expiresAt: now + Number(expiry.value) * 3_600_000})
+        .then(showMyShares, () => { status.textContent = "The share was created but could not be saved to My shares."; });
+    }
+    drawQr(link.href);
+    // Show the result in place of the form so the same files can't be uploaded twice by accident.
+    form.hidden = true;
+    progressPanel.hidden = true;
     share.hidden = false;
-    progressBar.value = 100;
-    progressDetail.textContent = "100%";
     pickerAction.textContent = "Choose new files";
-    status.textContent = file.items ? `Uploaded ${file.items.length} encrypted files.` : "Encrypted file uploaded.";
+    status.textContent = note ? "Encrypted note uploaded."
+      : file.items ? `Uploaded ${file.items.length} encrypted files.` : "Encrypted file uploaded.";
   } catch (error) {
     progressPanel.hidden = true;
     const messages = {
@@ -392,15 +444,17 @@ form.addEventListener("submit", async (event) => {
     };
     status.textContent = messages[error.status] ?? "The upload could not be completed. Try again.";
   } finally {
+    uploading = false;
     fileInput.disabled = false;
     for (const button of reportList.querySelectorAll("button")) button.disabled = false;
-    uploadButton.disabled = false;
+    noteText.disabled = false;
+    for (const radio of form.elements.mode) radio.disabled = false;
     expiry.disabled = false;
-    limit.disabled = false;
     viewOnlyToggle.disabled = !approvedViewType;
     passwordToggle.disabled = false;
     updateViewOptions();
     updatePasswordOptions();
+    syncMode();
     if (challenge) {
       challengeToken = "";
       document.querySelector("#captcha-status").textContent = "";
@@ -420,4 +474,89 @@ function wireCopy(button, link, successMessage) {
 }
 
 wireCopy("#copy-button", shareLink, "Share link copied.");
+
+function drawQr(text) {
+  const code = qrcode(0, "M");
+  code.addData(text);
+  code.make();
+  const modules = code.getModuleCount();
+  const quiet = 4;
+  const scale = 6;
+  qrCanvas.width = qrCanvas.height = (modules + quiet * 2) * scale;
+  const context = qrCanvas.getContext("2d");
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, qrCanvas.width, qrCanvas.height);
+  context.fillStyle = "#000";
+  for (let row = 0; row < modules; row += 1) {
+    for (let col = 0; col < modules; col += 1) {
+      if (code.isDark(row, col)) context.fillRect((col + quiet) * scale, (row + quiet) * scale, scale, scale);
+    }
+  }
+}
+
+nativeShare.hidden = typeof navigator.share !== "function";
+nativeShare.addEventListener("click", async () => {
+  try {
+    await navigator.share({url: shareLink.href});
+  } catch {
+    // The person closed the share sheet.
+  }
+});
+
+shareAnother.addEventListener("click", () => {
+  qrCanvas.closest("details").open = false;
+  reviewSelection([]);
+  form.hidden = false;
+  syncMode();
+  (noteToggle.checked ? noteText : fileInput).focus();
+});
 wireCopy("#copy-manage", manageLink, "Manage link copied.");
+
+const rememberToggle = document.querySelector("#remember-share");
+const mySharesSection = document.querySelector("#my-shares");
+const mySharesList = document.querySelector("#my-shares-list");
+const myShares = shareList(indexedStore());
+const shareDate = new Intl.DateTimeFormat(undefined, {dateStyle: "medium", timeStyle: "short"});
+
+function showMyShares(entries) {
+  mySharesList.replaceChildren(...entries.map(entry => {
+    const item = document.createElement("li");
+    const name = document.createElement("strong");
+    name.textContent = entry.name;
+    const facts = document.createElement("small");
+    facts.textContent = `${formatSize(entry.size)} · Created ${shareDate.format(entry.createdAt)} · Expires ${shareDate.format(entry.expiresAt)}`;
+    const manage = document.createElement("a");
+    manage.className = "button secondary";
+    // Built from the stored id and token so a stored value can never become another URL.
+    manage.href = new URL(`/manage/${entry.id}#${entry.token}`, window.location.origin).href;
+    manage.textContent = "Manage";
+    manage.setAttribute("aria-label", `Manage ${entry.name}`);
+    const remove = document.createElement("button");
+    remove.className = "secondary";
+    remove.type = "button";
+    remove.textContent = "Remove";
+    remove.setAttribute("aria-label", `Remove ${entry.name} from My shares`);
+    remove.addEventListener("click", () => myShares.remove(entry.id).then(showMyShares));
+    const details = document.createElement("div");
+    details.append(name, facts);
+    item.append(details, manage, remove);
+    return item;
+  }));
+  mySharesSection.hidden = entries.length === 0;
+}
+
+document.querySelector("#clear-shares").addEventListener("click", async () => {
+  await myShares.clear();
+  rememberToggle.checked = false;
+  showMyShares([]);
+  status.textContent = "My shares was cleared and turned off on this device.";
+});
+
+// Storage can be blocked (private mode, disabled site data); the upload still works without it.
+Promise.all([myShares.enabled(), myShares.load()]).then(([enabled, entries]) => {
+  rememberToggle.checked = enabled;
+  showMyShares(entries);
+}, () => {
+  rememberToggle.disabled = true;
+  document.querySelector("#remember-note").textContent = "This browser blocks on-device storage, so My shares is unavailable.";
+});

@@ -55,7 +55,17 @@
         <section class="panel upload-card" id="upload" aria-labelledby="upload-title">
           <h2 id="upload-title">Share files</h2>
           <form id="upload-form">
-            <label class="file-picker" for="file">
+            <fieldset class="mode-switch">
+              <legend class="visually-hidden">What to share</legend>
+              <label><input id="mode-file" type="radio" name="mode" value="file" checked> File</label>
+              <label><input id="mode-note" type="radio" name="mode" value="note"> Note</label>
+            </fieldset>
+            <div class="note-only note-fields">
+              <label for="note-text">Secret note</label>
+              <textarea id="note-text" rows="7" maxlength="10000" dir="auto" autocomplete="off" spellcheck="false" aria-describedby="note-hint"></textarea>
+              <p id="note-hint" class="option-note">The recipient can read it once. Then the link stops working and the note is deleted.</p>
+            </div>
+            <label class="file-picker file-only" for="file">
               <span class="icon-tile glyph glyph-upload" aria-hidden="true"></span>
               <span>
                 <span id="picker-action">Choose files</span> or drop them here
@@ -63,13 +73,13 @@
               </span>
               <input id="file" type="file" multiple data-max-bytes="<!--maxbytes-->" aria-labelledby="picker-action" aria-describedby="picker-hint">
             </label>
-            <p id="selection-error" role="alert" hidden></p>
-            <section id="metadata-report" class="metadata-report" aria-label="Selected files and metadata checks" hidden>
+            <p id="selection-error" class="file-only" role="alert" hidden></p>
+            <section id="metadata-report" class="metadata-report file-only" aria-label="Selected files and metadata checks" hidden>
               <p id="selection-total"></p>
               <ul id="file-list" role="list"></ul>
               <p id="metadata-status" role="status"></p>
             </section>
-            <details id="upload-guide" class="upload-guide">
+            <details id="upload-guide" class="upload-guide file-only">
               <summary>How to share a file</summary>
               <ol>
                 <li><strong>Choose your files.</strong> Review each metadata check. You can share up to 20 files together. Each can be saved separately.</li>
@@ -86,13 +96,13 @@
                   <option value="168">In 7 days</option>
                 </select>
               </label>
-              <label for="limit"><span id="limit-label">Downloads allowed</span>
+              <label class="file-only" for="limit"><span id="limit-label">Downloads allowed</span>
                 <input id="limit" type="number" value="1" min="1" max="100" step="1" required aria-describedby="limit-note">
               </label>
             </div>
-            <p id="limit-note" class="option-note">Choose a limit of 1 to burn the link after its first download.</p>
+            <p id="limit-note" class="option-note file-only">Choose a limit of 1 to burn the link after its first download.</p>
             <div class="option-group">
-              <div class="view-settings">
+              <div class="view-settings file-only">
                 <label class="check-label"><input id="view-only" type="checkbox" disabled> View-only</label>
                 <p id="view-eligibility" class="option-note" role="status" hidden></p>
                 <div id="recipient-settings" class="option-fields" hidden>
@@ -105,9 +115,13 @@
                 <label class="check-label"><input id="password-toggle" type="checkbox"> Require a password</label>
                 <div id="password-settings" class="option-fields" hidden>
                   <label for="share-password">Share password</label>
-                  <input id="share-password" type="password" maxlength="256" autocomplete="new-password" disabled>
-                  <p class="option-note">Send the password separately from the share link.</p>
+                  <input id="share-password" type="password" minlength="8" maxlength="256" autocomplete="new-password" aria-describedby="password-note" disabled>
+                  <p id="password-note" class="option-note">Use at least 8 characters, ideally a few unrelated words. Send the password separately from the share link.</p>
                 </div>
+              </div>
+              <div class="view-settings">
+                <label class="check-label"><input id="remember-share" type="checkbox" aria-describedby="remember-note"> Remember in My shares on this device</label>
+                <p id="remember-note" class="option-note">Keeps the file name and manage link in this browser, encrypted with a key that can't leave it. Nothing is sent to VaultDrop. Anyone who uses this browser profile can open the list, so leave this off on shared devices.</p>
               </div>
             </div>
             <!--challenge-->
@@ -129,7 +143,13 @@
               <div class="link-row">
                 <a id="share-link"></a>
                 <button id="copy-button" class="secondary" type="button">Copy link</button>
+                <button id="native-share" class="secondary" type="button" hidden>Share…</button>
               </div>
+              <details class="share-qr">
+                <summary>Show QR code</summary>
+                <canvas id="share-qr" role="img" aria-label="QR code for the share link"></canvas>
+                <p class="option-note">Scan with a phone camera to open the link. The QR code contains the decryption key, just like the link.</p>
+              </details>
               <p id="share-note" class="share-note">Anyone with the full link can decrypt the file.</p>
             </div>
             <div class="result-item">
@@ -140,9 +160,19 @@
               </div>
               <p class="share-note">Save this link now. It gives access to the activity log and revoke control.</p>
             </div>
+            <button id="share-another" type="button">Share another file</button>
           </section>
           <noscript>Enable JavaScript to encrypt and share a file.</noscript>
         </section>
+      </div>
+    </section>
+
+    <section class="site-shell content-section" id="my-shares" aria-labelledby="my-shares-title" hidden>
+      <div class="panel my-shares">
+        <h2 id="my-shares-title">My shares</h2>
+        <p class="option-note">Saved only in this browser. Removing an entry here doesn't revoke the link. Open Manage to revoke it.</p>
+        <ul id="my-shares-list" role="list"></ul>
+        <button id="clear-shares" class="danger" type="button">Clear all and turn off</button>
       </div>
     </section>
 
@@ -189,7 +219,7 @@
           <path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.49c-2.23.48-2.7-.95-2.7-.95-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.81.06 1.24.83 1.24.83.71 1.22 1.87.87 2.33.67.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.64 7.64 0 0 1 4 0c1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.55.73.55 1.48v2.19c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/>
         </svg>
       </a>
-      <a class="footer-icon" href="https://www.instagram.com/ayusdass?cnvx=MTE5Zzg5eGhremwxeQ==" target="_blank"
+      <a class="footer-icon" href="https://www.instagram.com/ayusdass" target="_blank"
          rel="noopener noreferrer" aria-label="Ayus's Instagram profile">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/>

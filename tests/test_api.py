@@ -103,7 +103,9 @@ def test_upload_receives_parts_and_downloads_the_same_envelope(client, file_size
     assert result.json() == {"file_id": file_id, "share_path": f"/f/{file_id}"}
     assert browser.get(path, headers=auth).json()["completed"] is True
     assert browser.post(f"{path}/complete", headers=auth).json() == result.json()
-    assert "Decrypt file" in browser.get(f"/f/{file_id}").text
+    share_page = browser.get(f"/f/{file_id}").text
+    assert "Decrypt file" in share_page and 'data-uses="1"' in share_page
+    assert "<!--" not in share_page.split("<main", 1)[1]
     response = browser.get(f"/api/files/{file_id}/download")
     assert response.status_code == 200
     assert response.content == b"".join(parts)
@@ -390,8 +392,8 @@ def test_manage_auth_and_country_only_access_records(client, monkeypatch):
     assert browser.get(f"/api/files/{file_id}/download", headers=headers).status_code == 200
     response = browser.get(path, headers=owner)
     events = response.json()["events"]
-    assert {event["action"] for event in events} == {"viewed", "downloaded"}
-    assert len(events) == 2
+    # Opening the page is not logged; only the admitted download is.
+    assert [event["action"] for event in events] == ["downloaded"]
     for event in events:
         assert set(event) == {"timestamp", "country", "browser", "device", "action"}
         assert (event["country"], event["browser"], event["device"]) == ("US", "Chrome", "Mobile")
@@ -708,6 +710,18 @@ def test_turnstile_requires_verified_action_and_hostname(client, monkeypatch):
     assert browser.post("/api/uploads", json=upload).status_code == 201
 
 
+def test_secret_notes_reuse_the_one_download_share_flow(client):
+    # Notes are ordinary one-download shares. Only the encrypted manifest marks them.
+    browser, _, _ = client
+    home = browser.get("/").text
+    assert 'id="mode-note"' in home and '<textarea id="note-text" rows="7" maxlength="10000"' in home
+    file_id, _ = publish(browser, download_limit=1)
+    share = browser.get(f"/f/{file_id}").text
+    assert 'id="copy-note"' in share and 'data-uses="1"' in share
+    assert browser.get(f"/api/files/{file_id}/download").status_code == 200
+    assert browser.get(f"/f/{file_id}").status_code == 404
+
+
 def test_integrity_hashes_guard_html_and_script_reads(client, monkeypatch):
     from backend.integrity import MANIFEST, MAP_CSP, STATIC
 
@@ -781,7 +795,7 @@ def test_only_homepage_has_developer_links_and_opens_them_safely(client):
     links = markup.findall(".//a")
     assert [(link.get("href"), link.get("aria-label")) for link in links] == [
         ("https://github.com/ayusdass", "Ayus's GitHub profile"),
-        ("https://www.instagram.com/ayusdass?cnvx=MTE5Zzg5eGhremwxeQ==", "Ayus's Instagram profile"),
+        ("https://www.instagram.com/ayusdass", "Ayus's Instagram profile"),
         ("https://github.com/ayusdass/vaultdrop", "View source on GitHub"),
     ]
     for link in [source_link, *links]:
