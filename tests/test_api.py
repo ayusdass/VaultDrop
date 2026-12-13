@@ -672,6 +672,18 @@ def test_turnstile_requires_verified_action_and_hostname(client, monkeypatch):
     assert browser.post("/api/uploads", json=upload).status_code == 201
 
 
+def test_secret_notes_reuse_the_one_download_share_flow(client):
+    # Notes are ordinary one-download shares. Only the encrypted manifest marks them.
+    browser, _, _ = client
+    home = browser.get("/").text
+    assert 'id="mode-note"' in home and '<textarea id="note-text" rows="7" maxlength="10000"' in home
+    file_id, _ = publish(browser, download_limit=1)
+    share = browser.get(f"/f/{file_id}").text
+    assert 'id="copy-note"' in share and 'data-uses="1"' in share
+    assert browser.get(f"/api/files/{file_id}/download").status_code == 200
+    assert browser.get(f"/f/{file_id}").status_code == 404
+
+
 def test_integrity_hashes_guard_html_and_script_reads(client, monkeypatch):
     from backend.integrity import MANIFEST, MAP_CSP, STATIC
 

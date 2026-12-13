@@ -66,7 +66,17 @@
         <section class="panel upload-card" id="upload" aria-labelledby="upload-title">
           <h2 id="upload-title">Share files</h2>
           <form id="upload-form">
-            <label class="file-picker" for="file">
+            <fieldset class="mode-switch">
+              <legend class="visually-hidden">What to share</legend>
+              <label><input id="mode-file" type="radio" name="mode" value="file" checked> File</label>
+              <label><input id="mode-note" type="radio" name="mode" value="note"> Note</label>
+            </fieldset>
+            <div class="note-only note-fields">
+              <label for="note-text">Secret note</label>
+              <textarea id="note-text" rows="7" maxlength="10000" dir="auto" autocomplete="off" spellcheck="false" aria-describedby="note-hint"></textarea>
+              <p id="note-hint" class="option-note">The recipient can read it once. Then the link stops working and the note is deleted.</p>
+            </div>
+            <label class="file-picker file-only" for="file">
               <span class="icon-tile glyph glyph-upload" aria-hidden="true"></span>
               <span>
                 <span id="picker-action">Choose files</span> or drop them here
@@ -74,13 +84,13 @@
               </span>
               <input id="file" type="file" multiple data-max-bytes="<!--maxbytes-->" aria-labelledby="picker-action" aria-describedby="picker-hint">
             </label>
-            <p id="selection-error" role="alert" hidden></p>
-            <section id="metadata-report" class="metadata-report" aria-label="Selected files and metadata checks" hidden>
+            <p id="selection-error" class="file-only" role="alert" hidden></p>
+            <section id="metadata-report" class="metadata-report file-only" aria-label="Selected files and metadata checks" hidden>
               <p id="selection-total"></p>
               <ul id="file-list" role="list"></ul>
               <p id="metadata-status" role="status"></p>
             </section>
-            <details id="upload-guide" class="upload-guide">
+            <details id="upload-guide" class="upload-guide file-only">
               <summary>How to share a file</summary>
               <ol>
                 <li><strong>Choose your files.</strong> Review each metadata check. You can share up to 20 files together. Each can be saved separately.</li>
@@ -97,13 +107,13 @@
                   <option value="168">In 7 days</option>
                 </select>
               </label>
-              <label for="limit"><span id="limit-label">Downloads allowed</span>
+              <label class="file-only" for="limit"><span id="limit-label">Downloads allowed</span>
                 <input id="limit" type="number" value="1" min="1" max="100" step="1" required aria-describedby="limit-note">
               </label>
             </div>
-            <p id="limit-note" class="option-note">Choose a limit of 1 to burn the link after its first download.</p>
+            <p id="limit-note" class="option-note file-only">Choose a limit of 1 to burn the link after its first download.</p>
             <div class="option-group">
-              <div class="view-settings">
+              <div class="view-settings file-only">
                 <label class="check-label"><input id="view-only" type="checkbox" disabled> View-only</label>
                 <p id="view-eligibility" class="option-note" role="status" hidden></p>
                 <div id="recipient-settings" class="option-fields" hidden>
