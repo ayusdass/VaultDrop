@@ -115,6 +115,27 @@ function showShareFacts() {
   facts.hidden = !text;
 }
 
+function showNote(text) {
+  decryptedFile.remove();
+  document.title = "Secret note · VaultDrop";
+  heading.textContent = "Secret note";
+  notice.textContent = "This note has been opened and the link no longer works. Copy it before you close this tab.";
+  document.querySelector("#note-text").textContent = text;
+  const copy = document.querySelector("#copy-note");
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      status.textContent = "Note copied.";
+    } catch {
+      status.textContent = "Select the note to copy it.";
+    }
+  });
+  decryptButton.hidden = shareFacts.hidden = true;
+  document.querySelector("#note").hidden = false;
+  status.textContent = "";
+  copy.focus();
+}
+
 async function enableDownload() {
   let key;
   const fragment = window.location.hash;
@@ -162,7 +183,7 @@ async function enableDownload() {
     const download = await fetchEncrypted("download");
     if (!download) return null;
     try {
-      if (download.size !== fileSize || download.metadata.viewOnly ||
+      if (download.size !== fileSize || download.metadata.viewOnly || download.metadata.note !== metadata.note ||
           download.metadata.mimeType !== metadata.mimeType || download.metadata.name !== metadata.name) {
         throw new EncryptedFileError("The encrypted file details changed.");
       }
@@ -219,6 +240,14 @@ async function enableDownload() {
         decryptButton.hidden = shareFacts.hidden = true;
         viewer.hidden = false;
         status.textContent = "";
+        return;
+      }
+
+      if (metadata.note) {
+        status.textContent = "Opening the note…";
+        const blob = await bufferFile();
+        if (!blob) return;
+        showNote(await blob.text());
         return;
       }
 

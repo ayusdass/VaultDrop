@@ -4,6 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>VaultDrop · Private file sharing</title>
+  <meta name="description" content="Share files that even we can't read. Your browser encrypts files before upload, and links expire on your terms.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="VaultDrop">
+  <meta property="og:title" content="VaultDrop · Private file sharing">
+  <meta property="og:description" content="Share files that even we can't read. Your browser encrypts files before upload, and links expire on your terms.">
+  <meta property="og:url" content="<!--origin-->/">
+  <meta property="og:image" content="<!--origin-->/static/brand/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="VaultDrop: share files that even we can't read">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon.png">
   <link rel="icon" type="image/svg+xml" sizes="any" href="/static/brand/favicon.svg">
   <link rel="apple-touch-icon" sizes="180x180" href="/static/brand/apple-touch-icon.png">
@@ -55,7 +66,17 @@
         <section class="panel upload-card" id="upload" aria-labelledby="upload-title">
           <h2 id="upload-title">Share files</h2>
           <form id="upload-form">
-            <label class="file-picker" for="file">
+            <fieldset class="mode-switch">
+              <legend class="visually-hidden">What to share</legend>
+              <label><input id="mode-file" type="radio" name="mode" value="file" checked> File</label>
+              <label><input id="mode-note" type="radio" name="mode" value="note"> Note</label>
+            </fieldset>
+            <div class="note-only note-fields">
+              <label for="note-text">Secret note</label>
+              <textarea id="note-text" rows="7" maxlength="10000" dir="auto" autocomplete="off" spellcheck="false" aria-describedby="note-hint"></textarea>
+              <p id="note-hint" class="option-note">The recipient can read it once. Then the link stops working and the note is deleted.</p>
+            </div>
+            <label class="file-picker file-only" for="file">
               <span class="icon-tile glyph glyph-upload" aria-hidden="true"></span>
               <span>
                 <span id="picker-action">Choose files</span> or drop them here
@@ -63,13 +84,13 @@
               </span>
               <input id="file" type="file" multiple data-max-bytes="<!--maxbytes-->" aria-labelledby="picker-action" aria-describedby="picker-hint">
             </label>
-            <p id="selection-error" role="alert" hidden></p>
-            <section id="metadata-report" class="metadata-report" aria-label="Selected files and metadata checks" hidden>
+            <p id="selection-error" class="file-only" role="alert" hidden></p>
+            <section id="metadata-report" class="metadata-report file-only" aria-label="Selected files and metadata checks" hidden>
               <p id="selection-total"></p>
               <ul id="file-list" role="list"></ul>
               <p id="metadata-status" role="status"></p>
             </section>
-            <details id="upload-guide" class="upload-guide">
+            <details id="upload-guide" class="upload-guide file-only">
               <summary>How to share a file</summary>
               <ol>
                 <li><strong>Choose your files.</strong> Review each metadata check. You can share up to 20 files together. Each can be saved separately.</li>
@@ -86,13 +107,13 @@
                   <option value="168">In 7 days</option>
                 </select>
               </label>
-              <label for="limit"><span id="limit-label">Downloads allowed</span>
+              <label class="file-only" for="limit"><span id="limit-label">Downloads allowed</span>
                 <input id="limit" type="number" value="1" min="1" max="100" step="1" required aria-describedby="limit-note">
               </label>
             </div>
-            <p id="limit-note" class="option-note">Choose a limit of 1 to burn the link after its first download.</p>
+            <p id="limit-note" class="option-note file-only">Choose a limit of 1 to burn the link after its first download.</p>
             <div class="option-group">
-              <div class="view-settings">
+              <div class="view-settings file-only">
                 <label class="check-label"><input id="view-only" type="checkbox" disabled> View-only</label>
                 <p id="view-eligibility" class="option-note" role="status" hidden></p>
                 <div id="recipient-settings" class="option-fields" hidden>
@@ -108,6 +129,10 @@
                   <input id="share-password" type="password" minlength="8" maxlength="256" autocomplete="new-password" aria-describedby="password-note" disabled>
                   <p id="password-note" class="option-note">Use at least 8 characters, ideally a few unrelated words. Send the password separately from the share link.</p>
                 </div>
+              </div>
+              <div class="view-settings">
+                <label class="check-label"><input id="remember-share" type="checkbox" aria-describedby="remember-note"> Remember in My shares on this device</label>
+                <p id="remember-note" class="option-note">Keeps the file name and manage link in this browser, encrypted with a key that can't leave it. Nothing is sent to VaultDrop. Anyone who uses this browser profile can open the list, so leave this off on shared devices.</p>
               </div>
               <div class="view-settings">
                 <label class="check-label"><input id="notify-toggle" type="checkbox"> Notify me when it's opened</label>
@@ -165,6 +190,15 @@
       </div>
     </section>
 
+    <section class="site-shell content-section" id="my-shares" aria-labelledby="my-shares-title" hidden>
+      <div class="panel my-shares">
+        <h2 id="my-shares-title">My shares</h2>
+        <p class="option-note">Saved only in this browser. Removing an entry here doesn't revoke the link. Open Manage to revoke it.</p>
+        <ul id="my-shares-list" role="list"></ul>
+        <button id="clear-shares" class="danger" type="button">Clear all and turn off</button>
+      </div>
+    </section>
+
     <section class="site-shell content-section" id="how-it-works" aria-labelledby="steps-title">
       <h2 id="steps-title">How it works</h2>
       <ol class="steps" role="list">
@@ -201,7 +235,7 @@
     </section>
   </main>
   <footer class="site-footer">
-    <nav class="site-shell footer-links" aria-label="Developer links">
+    <nav class="site-shell footer-links" aria-label="Site links">
       <a class="footer-icon" href="https://github.com/ayusdass" target="_blank"
          rel="noopener noreferrer" aria-label="Ayus's GitHub profile">
         <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
@@ -216,6 +250,9 @@
           <circle cx="17.5" cy="6.5" r="1.1" fill="currentColor"/>
         </svg>
       </a>
+      <a class="footer-text" href="/privacy">Privacy</a>
+      <a class="footer-text" href="/terms">Terms</a>
+      <a class="footer-text" href="/abuse">Abuse and contact</a>
       <a class="footer-source" href="https://github.com/ayusdass/vaultdrop" target="_blank"
          rel="noopener noreferrer" aria-label="View source on GitHub">View source on GitHub</a>
     </nav>

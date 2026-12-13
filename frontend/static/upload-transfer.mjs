@@ -78,8 +78,8 @@ function sendPart(path, token, part, onProgress) {
   });
 }
 
-export async function uploadFile(file, {expiryHours, downloadLimit, viewOnly, recipientLabel, password, turnstileToken, notifyEmail, notifyWebhook, onPause, onStage, onProgress, onFileProgress}) {
-  const single = file.items ? null : await prepareUpload(file, {viewOnly, recipientLabel, password});
+export async function uploadFile(file, {expiryHours, downloadLimit, viewOnly, recipientLabel, note, password, turnstileToken, notifyEmail, notifyWebhook, onPause, onStage, onProgress, onFileProgress}) {
+  const single = file.items ? null : await prepareUpload(file, {viewOnly, recipientLabel, note, password});
   const sizes = file.items
     ? {member_sizes: file.items.map(item => ciphertextSize(item.file))}
     : {file_size: file.size};

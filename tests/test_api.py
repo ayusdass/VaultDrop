@@ -583,6 +583,44 @@ def test_report_accepts_only_known_fields_and_deduplicates_without_storing_ips(c
         assert len(report.reporter) == 32
 
 
+def test_admin_lists_reports_and_revokes_the_reported_share(client, monkeypatch):
+    from dataclasses import replace
+
+    browser, _, _ = client
+    file_id, _ = publish(browser)
+    quiet_id, _ = publish(browser)
+    from backend.models import AbuseReport
+
+    assert browser.post("/api/reports", json={"file_id": file_id, "reason": "spam"}).status_code == 202
+    with app.state.sessions.begin() as db:  # A second reporter from another network.
+        db.add(AbuseReport(id=secrets.token_hex(16), file_id=file_id, reporter=bytes(32), day=0, reason="malware"))
+    reports, revoke = "/api/admin/reports", f"/api/admin/shares/{file_id}/revoke"
+    token = secrets.token_urlsafe(32)
+    auth = {"Authorization": f"Bearer {token}"}
+
+    # Disabled until ADMIN_TOKEN_SHA256 is configured, and then only the token works.
+    assert browser.get(reports, headers=auth).status_code == 404
+    monkeypatch.setattr(app.state, "settings",
+                        replace(app.state.settings, admin_token_hash=sha256(token.encode()).digest()))
+    for headers in ({}, {"Authorization": "Bearer " + secrets.token_urlsafe(32)}):
+        assert browser.get(reports, headers=headers).status_code == 404
+        assert browser.post(revoke, headers=headers).status_code == 404
+    assert browser.get(f"/f/{file_id}").status_code == 200
+
+    listed = browser.get(reports, headers=auth).json()["shares"]
+    assert [(s["file_id"], s["reports"], s["reasons"], s["state"]) for s in listed] == [
+        (file_id, 2, ["malware", "spam"], "available"),
+    ]
+    assert browser.post(revoke, headers={**auth, "Origin": "https://example.org"}).status_code == 403
+    assert browser.post(revoke, headers=auth).status_code == 204
+    assert browser.post(revoke, headers=auth).status_code == 204
+    assert browser.get(f"/f/{file_id}").status_code == 404
+    assert browser.get(f"/f/{quiet_id}").status_code == 200
+    assert browser.get(reports, headers=auth).json()["shares"][0]["state"] == "revoked"
+    assert browser.post("/api/admin/shares/not-an-id/revoke", headers=auth).status_code == 404
+    assert "Abuse reports" in browser.get("/admin").text
+
+
 def test_production_issues_signed_parts_and_blocks_new_urls_after_revoke(client, monkeypatch):
     from dataclasses import replace
     from urllib.parse import urlsplit
@@ -672,6 +710,18 @@ def test_turnstile_requires_verified_action_and_hostname(client, monkeypatch):
     assert browser.post("/api/uploads", json=upload).status_code == 201
 
 
+def test_secret_notes_reuse_the_one_download_share_flow(client):
+    # Notes are ordinary one-download shares. Only the encrypted manifest marks them.
+    browser, _, _ = client
+    home = browser.get("/").text
+    assert 'id="mode-note"' in home and '<textarea id="note-text" rows="7" maxlength="10000"' in home
+    file_id, _ = publish(browser, download_limit=1)
+    share = browser.get(f"/f/{file_id}").text
+    assert 'id="copy-note"' in share and 'data-uses="1"' in share
+    assert browser.get(f"/api/files/{file_id}/download").status_code == 200
+    assert browser.get(f"/f/{file_id}").status_code == 404
+
+
 def test_integrity_hashes_guard_html_and_script_reads(client, monkeypatch):
     from backend.integrity import MANIFEST, MAP_CSP, STATIC
 
@@ -742,12 +792,13 @@ def test_only_homepage_has_developer_links_and_opens_them_safely(client):
 
     footer, = re.findall(r"<footer\b[^>]*>.*?</footer>", home.text, re.S)
     markup = ElementTree.fromstring(footer)
-    links = markup.findall(".//a")
+    links = [link for link in markup.findall(".//a") if link.get("href").startswith("https:")]
     assert [(link.get("href"), link.get("aria-label")) for link in links] == [
         ("https://github.com/ayusdass", "Ayus's GitHub profile"),
         ("https://www.instagram.com/ayusdass", "Ayus's Instagram profile"),
         ("https://github.com/ayusdass/vaultdrop", "View source on GitHub"),
     ]
+    assert [link.get("href") for link in markup.findall(".//a")][2:5] == ["/privacy", "/terms", "/abuse"]
     for link in [source_link, *links]:
         assert link.get("target") == "_blank"
         assert set(link.get("rel").split()) == {"noopener", "noreferrer"}
@@ -765,6 +816,31 @@ def test_only_homepage_has_developer_links_and_opens_them_safely(client):
         assert "<footer" not in page.text
         assert not re.search(r'<a\b[^>]*\bhref="(?:https?:)?//', page.text, re.I)
         assert page.headers["referrer-policy"] == "no-referrer"
+
+
+def test_legal_pages_and_link_previews(client):
+    import re
+
+    browser, _, _ = client
+    for path in ("/privacy", "/terms", "/abuse"):
+        page = browser.get(path)
+        assert page.status_code == 200 and "default-src 'none'" in page.headers["content-security-policy"]
+        assert f'<meta property="og:url" content="http://testserver{path}">' in page.text
+        footer, = re.findall(r"<footer\b[^>]*>.*?</footer>", page.text, re.S)
+        assert all(href in footer for href in ('href="/privacy"', 'href="/terms"', 'href="/abuse"'))
+    assert browser.get("/static/brand/og-image.png").headers["content-type"] == "image/png"
+
+    file_id, _ = publish(browser)
+    bundle_id, *_ = publish_bundle(browser)
+    previews = set()
+    for share_id in (file_id, bundle_id):
+        page = browser.get(f"/f/{share_id}").text
+        tags = re.findall(r'<meta (?:property="og:|name="(?:twitter|robots|description))[^>]*>', page)
+        assert share_id not in "".join(tags)
+        assert '<meta property="og:image" content="http://testserver/static/brand/og-image.png">' in tags
+        assert '<meta name="robots" content="noindex">' in tags
+        previews.add(tuple(tags))
+    assert len(previews) == 1
 
 
 def test_storage_reservation_is_released_when_abandoned_parts_are_deleted(client, monkeypatch):
