@@ -2,6 +2,7 @@ import {uploadFile} from "./upload-transfer.mjs";
 import {thumbnail} from "./bundle.mjs";
 import {preloadCleaner, sanitizeFile} from "./metadata.mjs";
 import {detectViewType, MAX_FILES, normalizeRecipient, VIEW_MAX_BYTES} from "./file-types.mjs";
+import qrcode from "./vendor/qrcode-generator-2.0.4.mjs";
 
 const form = document.querySelector("#upload-form");
 const fileInput = document.querySelector("#file");
@@ -29,18 +30,29 @@ const passwordToggle = document.querySelector("#password-toggle");
 const passwordSettings = document.querySelector("#password-settings");
 const passwordInput = document.querySelector("#share-password");
 const challenge = document.querySelector("#upload-challenge");
+const shareAnother = document.querySelector("#share-another");
+const nativeShare = document.querySelector("#native-share");
+const qrCanvas = document.querySelector("#share-qr");
+const MIN_PASSWORD_LENGTH = 8;
+let uploading = false;
+
+// Uploads resume only while this tab stays open, so confirm before leaving mid-upload.
+window.addEventListener("beforeunload", event => {
+  if (uploading) event.preventDefault();
+});
 let challengeToken = "";
 let challengeChannel;
 
 const uploadGuide = document.querySelector("#upload-guide");
 const guideDismissedKey = "vaultdrop-upload-guide-dismissed";
 try {
-  uploadGuide.open = localStorage.getItem(guideDismissedKey) !== "1";
+  // On small screens the open guide pushes the form below the fold.
+  uploadGuide.open = localStorage.getItem(guideDismissedKey) !== "1" && matchMedia("(width > 40rem)").matches;
 } catch {
-  uploadGuide.open = true;
+  uploadGuide.open = false;
 }
 uploadGuide.addEventListener("toggle", () => {
-  if (uploadGuide.open) return;
+  if (uploadGuide.open || !matchMedia("(width > 40rem)").matches) return;
   try {
     localStorage.setItem(guideDismissedKey, "1");
   } catch {
@@ -78,6 +90,7 @@ function updatePasswordOptions() {
   passwordInput.disabled = !passwordToggle.checked;
   passwordInput.required = passwordToggle.checked;
 }
+passwordInput.addEventListener("input", () => passwordInput.setCustomValidity(""));
 passwordToggle.addEventListener("change", () => {
   if (!passwordToggle.checked) passwordInput.value = "";
   updatePasswordOptions();
@@ -301,7 +314,11 @@ form.addEventListener("submit", async (event) => {
     return;
   }
   const password = passwordToggle.checked ? passwordInput.value : undefined;
-  if (passwordToggle.checked && !password) return;
+  if (passwordToggle.checked && [...(password ?? "")].length < MIN_PASSWORD_LENGTH) {
+    passwordInput.setCustomValidity(`Use at least ${MIN_PASSWORD_LENGTH} characters.`);
+    passwordInput.reportValidity();
+    return;
+  }
   const viewOnly = viewOnlyToggle.checked && Boolean(approvedViewType);
   let recipientLabel;
   if (viewOnly) {
@@ -321,6 +338,7 @@ form.addEventListener("submit", async (event) => {
     return;
   }
 
+  uploading = true;
   fileInput.disabled = true;
   for (const button of reportList.querySelectorAll("button")) button.disabled = true;
   uploadButton.disabled = true;
@@ -377,9 +395,11 @@ form.addEventListener("submit", async (event) => {
         : "Anyone with the full link can decrypt the file.";
     if (password) shareNote.textContent += " Send the password separately from the link.";
     passwordInput.value = "";
+    drawQr(link.href);
+    // Show the result in place of the form so the same files can't be uploaded twice by accident.
+    form.hidden = true;
+    progressPanel.hidden = true;
     share.hidden = false;
-    progressBar.value = 100;
-    progressDetail.textContent = "100%";
     pickerAction.textContent = "Choose new files";
     status.textContent = file.items ? `Uploaded ${file.items.length} encrypted files.` : "Encrypted file uploaded.";
   } catch (error) {
@@ -392,6 +412,7 @@ form.addEventListener("submit", async (event) => {
     };
     status.textContent = messages[error.status] ?? "The upload could not be completed. Try again.";
   } finally {
+    uploading = false;
     fileInput.disabled = false;
     for (const button of reportList.querySelectorAll("button")) button.disabled = false;
     uploadButton.disabled = false;
@@ -420,4 +441,39 @@ function wireCopy(button, link, successMessage) {
 }
 
 wireCopy("#copy-button", shareLink, "Share link copied.");
+
+function drawQr(text) {
+  const code = qrcode(0, "M");
+  code.addData(text);
+  code.make();
+  const modules = code.getModuleCount();
+  const quiet = 4;
+  const scale = 6;
+  qrCanvas.width = qrCanvas.height = (modules + quiet * 2) * scale;
+  const context = qrCanvas.getContext("2d");
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, qrCanvas.width, qrCanvas.height);
+  context.fillStyle = "#000";
+  for (let row = 0; row < modules; row += 1) {
+    for (let col = 0; col < modules; col += 1) {
+      if (code.isDark(row, col)) context.fillRect((col + quiet) * scale, (row + quiet) * scale, scale, scale);
+    }
+  }
+}
+
+nativeShare.hidden = typeof navigator.share !== "function";
+nativeShare.addEventListener("click", async () => {
+  try {
+    await navigator.share({url: shareLink.href});
+  } catch {
+    // The person closed the share sheet.
+  }
+});
+
+shareAnother.addEventListener("click", () => {
+  qrCanvas.closest("details").open = false;
+  reviewSelection([]);
+  form.hidden = false;
+  fileInput.focus();
+});
 wireCopy("#copy-manage", manageLink, "Manage link copied.");
