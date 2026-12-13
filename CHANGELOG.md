@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Share passwords now need at least 4 characters (was 8). Longer passwords are still safer.
+
 ## v2.0.0 (2026-12-13)
 
 VaultDrop 2.0 gives the site a new look and motion. Sharing, encryption, and the server work the same way as in 1.0.

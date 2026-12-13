@@ -41,7 +41,7 @@ const nativeShare = document.querySelector("#native-share");
 const qrCanvas = document.querySelector("#share-qr");
 const noteToggle = document.querySelector("#mode-note");
 const noteText = document.querySelector("#note-text");
-const MIN_PASSWORD_LENGTH = 8;
+const MIN_PASSWORD_LENGTH = 4;
 let uploading = false;
 
 // Uploads resume only while this tab stays open, so confirm before leaving mid-upload.
