@@ -109,6 +109,10 @@
                   <p id="password-note" class="option-note">Use at least 8 characters, ideally a few unrelated words. Send the password separately from the share link.</p>
                 </div>
               </div>
+              <div class="view-settings">
+                <label class="check-label"><input id="remember-share" type="checkbox" aria-describedby="remember-note"> Remember in My shares on this device</label>
+                <p id="remember-note" class="option-note">Keeps the file name and manage link in this browser, encrypted with a key that can't leave it. Nothing is sent to VaultDrop. Anyone who uses this browser profile can open the list, so leave this off on shared devices.</p>
+              </div>
             </div>
             <!--challenge-->
             <button id="upload-button" type="submit" disabled>Create link</button>
@@ -150,6 +154,15 @@
           </section>
           <noscript>Enable JavaScript to encrypt and share a file.</noscript>
         </section>
+      </div>
+    </section>
+
+    <section class="site-shell content-section" id="my-shares" aria-labelledby="my-shares-title" hidden>
+      <div class="panel my-shares">
+        <h2 id="my-shares-title">My shares</h2>
+        <p class="option-note">Saved only in this browser. Removing an entry here doesn't revoke the link. Open Manage to revoke it.</p>
+        <ul id="my-shares-list" role="list"></ul>
+        <button id="clear-shares" class="danger" type="button">Clear all and turn off</button>
       </div>
     </section>
 
