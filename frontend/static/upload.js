@@ -13,7 +13,7 @@ const status = document.querySelector("#status");
 const share = document.querySelector("#share");
 const shareLink = document.querySelector("#share-link");
 const manageLink = document.querySelector("#manage-link");
-const expiry = document.querySelector("#expiry");
+const expiry = document.querySelector("#expiry"); // The fieldset around the choices.
 const limit = document.querySelector("#limit");
 const progressPanel = document.querySelector("#upload-progress");
 const progressBar = document.querySelector("#progress-bar");
@@ -54,27 +54,6 @@ window.addEventListener("beforeunload", event => {
 let challengeToken = "";
 let challengeChannel;
 let submitWhenVerified = false;
-
-const uploadGuide = document.querySelector("#upload-guide");
-const guideDismissedKey = "vaultdrop-upload-guide-dismissed";
-try {
-  // On small screens the open guide pushes the form below the fold.
-  uploadGuide.open = localStorage.getItem(guideDismissedKey) !== "1" && matchMedia("(width > 40rem)").matches;
-} catch {
-  uploadGuide.open = false;
-}
-uploadGuide.addEventListener("toggle", () => {
-  if (uploadGuide.open || !matchMedia("(width > 40rem)").matches) return;
-  try {
-    localStorage.setItem(guideDismissedKey, "1");
-  } catch {
-    // The guide still works when browser storage is unavailable.
-  }
-});
-document.querySelector("#dismiss-upload-guide").addEventListener("click", () => {
-  uploadGuide.open = false;
-  fileInput.focus();
-});
 
 let startChallenge;
 if (challenge) {
@@ -191,6 +170,11 @@ for (const radio of form.elements.mode) {
 noteText.addEventListener("input", () => {
   if (noteToggle.checked) uploadButton.disabled = !noteText.value.trim();
 });
+for (const button of form.querySelectorAll("[data-step]")) {
+  button.addEventListener("click", () => {
+    if (!limit.disabled) limit.stepUp(Number(button.dataset.step));
+  });
+}
 recipient.addEventListener("input", () => recipient.setCustomValidity(""));
 
 function displayProgress(percent, speed) {
@@ -299,8 +283,8 @@ function renderRow({original}, index) {
   info.append(name, size);
   const remove = document.createElement("button");
   remove.type = "button";
-  remove.className = "secondary";
-  remove.textContent = "Remove";
+  remove.className = "remove-file";
+  remove.textContent = "✕";
   remove.setAttribute("aria-label", `Remove ${original.name}`);
   remove.addEventListener("click", () => {
     reviewSelection(selected.filter((_, i) => i !== index));
@@ -466,7 +450,7 @@ form.addEventListener("submit", async (event) => {
 
   try {
     const {id, fragment, manageToken} = await uploadFile(file, {
-      expiryHours: Number(expiry.value),
+      expiryHours: Number(form.elements.expires.value),
       downloadLimit: limit.valueAsNumber,
       viewOnly,
       note,
@@ -499,7 +483,9 @@ form.addEventListener("submit", async (event) => {
     const link = new URL(`/f/${id}`, window.location.origin);
     link.hash = fragment;
     shareLink.href = link.href;
-    shareLink.textContent = link.href;
+    const key = document.createElement("mark");
+    key.textContent = link.hash;
+    shareLink.replaceChildren(link.href.slice(0, -link.hash.length), key);
     const owner = new URL(`/manage/${id}`, window.location.origin);
     owner.hash = manageToken;
     manageLink.href = owner.href;
@@ -523,7 +509,7 @@ form.addEventListener("submit", async (event) => {
       const now = Date.now();
       const unit = note ? "read" : file.items ? "session" : viewOnly ? "view" : "download";
       await myShares.add({id, token: manageToken, name, size: file.size, createdAt: now,
-        expiresAt: now + Number(expiry.value) * 3_600_000, limit: limit.valueAsNumber, unit})
+        expiresAt: now + Number(form.elements.expires.value) * 3_600_000, limit: limit.valueAsNumber, unit})
         .then(showMyShares, () => { status.textContent = "The share was created but could not be saved to My shares."; });
     }
     drawQr(link.href);
@@ -556,6 +542,7 @@ form.addEventListener("submit", async (event) => {
     noteText.disabled = false;
     for (const radio of form.elements.mode) radio.disabled = false;
     expiry.disabled = false;
+    limit.disabled = false;
     viewOnlyToggle.disabled = !approvedViewType;
     passwordToggle.disabled = false;
     notifyToggle.disabled = false;

@@ -632,7 +632,7 @@ def test_static_files_are_cached_by_version_and_pages_never_are(client):
         assert plain.headers["cache-control"] == "no-cache"
         repeat = browser.get(url, headers={"If-None-Match": "W/" + plain.headers["etag"]})
         assert repeat.status_code == 304 and not repeat.content
-    assert browser.get("/static/fonts/space-grotesk-variable-2.0.0.woff2").headers["cache-control"].endswith("immutable")
+    assert browser.get("/static/fonts/rethink-sans-variable-1.001.woff2").headers["cache-control"].endswith("immutable")
     assert browser.get("/static/missing.js").headers["cache-control"] == "no-store"
 
 
@@ -837,7 +837,7 @@ def test_self_hosted_brand_assets_and_adaptive_favicon_policy(client):
     style = ElementTree.fromstring(favicon.content).find("{http://www.w3.org/2000/svg}style")
     assert f"style-src '{sri(style.text.encode(), 'sha256')}'" in favicon.headers["content-security-policy"]
     assert "default-src 'none'" in favicon.headers["content-security-policy"]
-    font = browser.get("/static/fonts/space-grotesk-variable-2.0.0.woff2")
+    font = browser.get("/static/fonts/rethink-sans-variable-1.001.woff2")
     assert font.status_code == 200 and font.headers["content-type"] == "font/woff2"
 
 
@@ -853,7 +853,7 @@ def test_only_homepage_has_developer_links_and_opens_them_safely(client):
     how_link, privacy_link, source_link = ElementTree.fromstring(navigation).findall(".//a")
     assert [(link.get("href"), link.text) for link in (how_link, privacy_link)] == [
         ("#how-it-works", "How it works"),
-        ("#privacy", "Privacy"),
+        ("#privacy", "What we see"),
     ]
     assert source_link.get("href") == "https://github.com/ayusdass/vaultdrop"
     assert source_link.get("aria-label") == "VaultDrop source code on GitHub"
