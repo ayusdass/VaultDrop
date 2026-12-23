@@ -535,6 +535,8 @@ form.addEventListener("submit", async (event) => {
     pickerAction.textContent = "Choose new files";
     status.textContent = note ? "Encrypted note uploaded."
       : file.items ? `Uploaded ${file.items.length} encrypted files.` : "Encrypted file uploaded.";
+    // The result is shorter than the form, so a page scrolled to the button can end up past the links.
+    share.querySelector(".success-check").scrollIntoView({block: "nearest", behavior: "instant"});
   } catch (error) {
     progressPanel.hidden = true;
     const messages = {

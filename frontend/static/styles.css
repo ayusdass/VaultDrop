@@ -570,6 +570,7 @@ progress { display: block; width: 100%; height: .85rem; margin-top: var(--space-
 
 .result { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
 .success-check {
+  scroll-margin-block: 9.5rem 1rem; /* Room for the sticky header and the status message above. */
   width: 3rem;
   height: 3rem;
   justify-self: center;

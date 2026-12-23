@@ -13,6 +13,8 @@ test("the button holds at 99% until the server confirms, then ticks and resets",
   const confirmed = new Promise(resolve => { confirm = resolve; });
   await page.route("**/api/uploads/*/complete", async route => { await confirmed; await route.continue(); });
   await chooseFile(page);
+  // Like browsers without scroll anchoring, which stay scrolled past the shorter result.
+  await page.evaluate(() => { document.documentElement.style.overflowAnchor = "none"; });
   const button = page.locator("#upload-button");
   const overlay = page.locator("#button-progress");
   const before = await button.boundingBox();
@@ -27,7 +29,8 @@ test("the button holds at 99% until the server confirms, then ticks and resets",
   confirm();
   await expect(button).toHaveClass("is-uploading is-done");
   await expect(overlay).toHaveAttribute("data-text", "100%");
-  await expect(page.locator("#share-link")).toBeVisible();
+  await expect(page.locator("#share-link")).toBeInViewport();
+  await expect(page.locator("#status")).toBeInViewport({ratio: 1});
 
   await page.locator("#share-another").click();
   await expect(button).toHaveText("Create link");

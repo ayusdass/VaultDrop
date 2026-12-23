@@ -16,6 +16,7 @@
 ### Site
 - Dark mode, following the device setting.
 - **Create link** fills up as the upload runs, showing the percentage and speed, then draws a tick when the server confirms the upload.
+- After an upload, the page moves to the finished link if it would be off screen.
 - A check mark draws itself above the finished link. With reduced motion, it appears already drawn.
 - Repeat visits load only the page itself. Scripts, styles and fonts are kept by the browser under a URL that changes with their content.
 - Static files and `/health` no longer write to the database.
