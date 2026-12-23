@@ -167,6 +167,20 @@ for (const radio of form.elements.mode) {
     syncMode();
   });
 }
+// The pill stretches as it slides, but only after a real choice.
+expiry.addEventListener("change", () => expiry.classList.add("pill-anim"));
+
+// Phones start with the extra options folded away. CSS keeps them open on wider screens.
+const moreOptions = document.querySelector("#more-options");
+function showOptions(open) {
+  form.classList.toggle("options-open", open);
+  moreOptions.setAttribute("aria-expanded", open);
+}
+moreOptions.addEventListener("click", () => showOptions(!form.classList.contains("options-open")));
+// A folded field can't take focus, so unfold when one of them stops the upload.
+form.addEventListener("invalid", event => {
+  if (event.target.closest("#option-group")) showOptions(true);
+}, true);
 noteText.addEventListener("input", () => {
   if (noteToggle.checked) uploadButton.disabled = !noteText.value.trim();
 });

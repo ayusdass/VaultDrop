@@ -19,6 +19,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon.png">
   <link rel="icon" type="image/svg+xml" sizes="any" href="/static/brand/favicon.svg">
   <link rel="apple-touch-icon" sizes="180x180" href="/static/brand/apple-touch-icon.png">
+  <script src="/static/theme.js"></script>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body class="legal-page">
@@ -29,6 +30,12 @@
         <img src="/static/brand/vaultdrop-icon.svg" alt="" width="32" height="32">
         <span><span class="wordmark-vault">Vault</span><span class="wordmark-drop">Drop</span></span>
       </a>
+      <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark mode">
+        <span class="theme-track"><span class="theme-knob">
+          <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.5 1.5M17.2 17.2l1.5 1.5M5.3 18.7l1.5-1.5M17.2 6.8l1.5-1.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+          <svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M20 14.6A8.6 8.6 0 0 1 9.4 4a8.6 8.6 0 1 0 10.6 10.6Z"/></svg>
+        </span></span>
+      </button>
     </div>
   </header>
   <main id="main" class="scene" tabindex="-1">
@@ -72,7 +79,7 @@
       <p>These providers can keep their own infrastructure logs and backups under their own policies.</p>
 
       <h2>No cookies or tracking</h2>
-      <p>VaultDrop itself sets no cookies and uses no analytics or advertising trackers.</p>
+      <p>VaultDrop itself sets no cookies and uses no analytics or advertising trackers. If you pick light or dark mode, that choice is saved only in your browser.</p>
       <p>If you turn on <strong>Remember in My shares</strong>, your browser keeps an encrypted list of your shares on this device, with each file's name, size, expiry and manage link. That list is never sent to VaultDrop, and you can clear it at any time.</p>
 
       <h2>Share links</h2>

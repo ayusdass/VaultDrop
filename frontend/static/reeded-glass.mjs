@@ -159,10 +159,12 @@ function setup() {
   return true;
 }
 
+const radius = () => Math.min(130, box.w * .26, box.h * .5);
+
 function paint() {
   gl.uniform2f(uniforms.r, canvas.width, canvas.height);
   gl.uniform1f(uniforms.d, density);
-  gl.uniform3f(uniforms.m, lens.x * density, lens.y * density, Math.min(130, box.w * .26) * density);
+  gl.uniform3f(uniforms.m, lens.x * density, lens.y * density, radius() * density);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
@@ -181,7 +183,7 @@ function resize() {
   context.setTransform(density, 0, 0, density, 0, 0);
   drawScene(context, area.width, area.height, box);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, scene);
-  if (!touched) lens = target = {x: box.x + box.w * .43, y: box.y + box.h * .5 - Math.min(64, box.h * .13)};
+  if (!touched) lens = target = {x: box.x + box.w * .43, y: box.y + Math.max(radius(), box.h * .5 - 64)};
   paint();
 }
 
@@ -202,7 +204,7 @@ function follow(event) {
   const area = canvas.getBoundingClientRect();
   const within = (value, start, length) => Math.min(start + length, Math.max(start, value));
   // The lens stays over the documents, so it never covers the headline.
-  target = {x: within(event.clientX - area.left, box.x, box.w), y: within(event.clientY - area.top, box.y, box.h)};
+  target = {x: within(event.clientX - area.left, box.x, box.w), y: within(event.clientY - area.top, box.y + radius(), box.h - radius())};
   touched = true;
   frame ||= requestAnimationFrame(step);
 }

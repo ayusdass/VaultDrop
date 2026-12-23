@@ -13,7 +13,7 @@ window.addEventListener("load", () => {
   window.turnstile.render(target, {
     sitekey: target.dataset.sitekey,
     action: "upload",
-    theme: "auto",
+    theme: document.documentElement.dataset.theme ?? "auto",
     callback(token) {
       notify(token);
       status.textContent = "Verification complete. Return to VaultDrop to finish your upload.";
