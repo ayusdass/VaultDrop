@@ -13,9 +13,11 @@ const empty = document.querySelector("#empty-log");
 const shareState = document.querySelector("#share-state");
 const date = new Intl.DateTimeFormat(undefined, {dateStyle: "medium", timeStyle: "long"});
 const limits = document.querySelector("#limits");
-const newExpiry = document.querySelector("#new-expiry");
+const newExpiry = limits.elements.expires;
 const newLimit = document.querySelector("#new-limit");
 let offset = null;
+
+document.querySelector("#new-expiry").addEventListener("change", (event) => event.currentTarget.classList.add("pill-anim"));
 
 function formatBytes(bytes) {
   if (bytes < 1000) return `${bytes} B`;
@@ -47,7 +49,7 @@ if (id && /^[A-Za-z0-9_-]{43}$/.test(token)) {
     }
     limits.hidden = !details.available || details.download_limit == null;
     if (!limits.hidden) {
-      newExpiry.value = "";
+      newExpiry[0].checked = true;
       newLimit.min = details.downloads_used + 1;
       newLimit.value = details.download_limit;
       document.querySelector("#new-limit-label").textContent = `${unit[0].toUpperCase()}${unit.slice(1)} allowed`;
