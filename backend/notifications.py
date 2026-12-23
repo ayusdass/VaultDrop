@@ -35,22 +35,6 @@ def valid_email(value: str) -> bool:
     return len(value) <= 254 and EMAIL_PATTERN.fullmatch(value) is not None
 
 
-def valid_webhook(value: str) -> bool:
-    """Static checks at upload time. DNS is checked again at send time."""
-    try:
-        parts = urlsplit(value)
-        port = parts.port
-    except ValueError:
-        return False
-    if (parts.scheme != "https" or not parts.hostname or parts.username is not None
-            or parts.password is not None or port not in (None, 443) or parts.fragment):
-        return False
-    try:
-        return ip_address(parts.hostname).is_global
-    except ValueError:
-        return "." in parts.hostname and not parts.hostname.endswith((".local", ".internal", ".localhost"))
-
-
 def allow(target: str) -> bool:
     # shortcut: per-process window, fine for one Render instance; move to rate_windows if scaled out.
     now = monotonic()
@@ -106,6 +90,7 @@ def describe(event: dict) -> str:
 
 
 def deliver(settings, email: str | None, webhook: str | None, event: dict) -> None:
+    # New shares cannot set a webhook. Links made before the option was removed keep theirs until they expire.
     if webhook and allow(webhook):
         try:
             status = post(webhook, json.dumps({"event": "share.accessed", **event}).encode(),

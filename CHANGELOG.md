@@ -12,6 +12,7 @@
 - The manage page can give a link more time (up to 30 days after it was created) or change how many downloads it allows. Revoking now asks for a second click.
 - Secret notes can now be read more than once. In **Note** mode, set **Reads allowed** (1 to 100, default 1). Every opening uses one read, whoever opens the link; when the reads run out the link stops working and the note is deleted. The recipient page says how many reads are left after theirs.
 - My shares shows the limit you chose for each new share (for example "2 reads allowed").
+- Download alerts are now sent by email only. The webhook option is gone. Links that already have a webhook keep using it until they expire.
 
 ### Site
 - New design on every page: ribbed glass over cobalt blue, light glass panels, and a new typeface (Rethink Sans). On the home page, a clear lens follows the pointer and shows the documents behind the glass.
