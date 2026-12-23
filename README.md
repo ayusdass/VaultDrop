@@ -4,20 +4,23 @@ VaultDrop is a zero-knowledge file-sharing app. The sender's browser checks file
 
 ## Demo
 
-**Version 3.0** adds one-time secret notes, an encrypted My shares list, download alerts and Privacy, Terms and Abuse pages. See the [changelog](CHANGELOG.md) for details.
+**Version 4.0** has a new ribbed glass design on every page, a layout made for phones, a light and dark switch, and downloads that survive a dropped connection. See the [changelog](CHANGELOG.md) for details.
 
-[Watch the version 3 walkthrough](docs/vaultdrop-v3-demo.mp4). It writes a secret note, saves the share to My shares, shows the download alert option, opens the note once as the recipient, and shows that the link no longer works.
+[Watch the version 4 walkthrough](docs/vaultdrop-v4-demo.mp4). It moves the clear lens over the glass, switches to dark mode, uploads a file, opens it as the recipient, gives the link more time and downloads, and shares a secret note on a phone.
 
-![Sharing and reading a VaultDrop secret note](docs/images/vaultdrop-v3-notes.gif)
+![Moving the clear lens over the ribbed glass, then switching to dark mode](docs/images/vaultdrop-v4-design.gif)
 
 <p>
-  <img src="docs/images/vaultdrop-v3-note-form.png" alt="Note option with My shares and download alerts turned on" width="34%">
-  <img src="docs/images/vaultdrop-v3-note-read.png" alt="Recipient reading a secret note once" width="62%">
+  <img src="docs/images/vaultdrop-v4-link.png" alt="Finished share link with the decryption key highlighted in yellow" width="72%">
+  <img src="docs/images/vaultdrop-v4-phone.png" alt="Upload form on a phone" width="21%">
 </p>
 
-![My shares list with Manage and Remove buttons](docs/images/vaultdrop-v3-my-shares.png)
+<p>
+  <img src="docs/images/vaultdrop-v4-dark.png" alt="Home page in dark mode" width="48%">
+  <img src="docs/images/vaultdrop-v4-manage.png" alt="Manage page with new expiry and download limit" width="48%">
+</p>
 
-Version 2.0: [watch the walkthrough](docs/vaultdrop-v2-demo.mp4), see the [scroll animations](docs/images/vaultdrop-v2-scroll.gif) or the [landing page](docs/images/vaultdrop-v2-preview.png). Version 1.0: [watch the 54-second walkthrough](docs/vaultdrop-demo.mp4).
+Version 3.0: [watch the walkthrough](docs/vaultdrop-v3-demo.mp4), or see [sharing a secret note](docs/images/vaultdrop-v3-notes.gif). Version 2.0: [watch the walkthrough](docs/vaultdrop-v2-demo.mp4), see the [scroll animations](docs/images/vaultdrop-v2-scroll.gif) or the [landing page](docs/images/vaultdrop-v2-preview.png). Version 1.0: [watch the 54-second walkthrough](docs/vaultdrop-demo.mp4).
 
 ## Features
 
