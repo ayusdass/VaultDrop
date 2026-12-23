@@ -69,10 +69,11 @@ test("the owner gives a link more time and downloads, then revokes it", async ({
   const {link, manage} = await share(page);
   await page.goto(manage);
   await page.locator("#new-limit").fill("5");
-  await page.locator("#new-expiry").selectOption("168");
+  await page.locator("#new-expiry").getByText("7 days").click();
   await page.getByRole("button", {name: "Save changes"}).click();
   await expect(page.locator("#status")).toContainText("Changes saved");
   await expect(page.locator("#share-state")).toContainText("0 of 5 downloads used");
+  await expect(page.getByRole("radio", {name: "Keep"})).toBeChecked();
 
   await page.goto("/");
   await expect(page.locator("#my-shares-list")).toContainText("5 downloads allowed");
