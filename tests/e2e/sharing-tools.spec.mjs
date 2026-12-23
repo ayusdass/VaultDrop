@@ -12,7 +12,7 @@ async function share(page) {
 
 test("a pasted file with a suggested password reaches the recipient", async ({page, browser}) => {
   await page.goto("/");
-  await page.getByText("Note", {exact: true}).click();
+  await page.getByText("Secret note", {exact: true}).click();
   await page.evaluate(() => {
     const data = new DataTransfer();
     data.items.add(new File(["pasted"], "pasted.txt", {type: "text/plain"}));

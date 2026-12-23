@@ -14,6 +14,11 @@
 - My shares shows the limit you chose for each new share (for example "2 reads allowed").
 
 ### Site
+- New design on every page: ribbed glass over cobalt blue, light glass panels, and a new typeface (Rethink Sans). On the home page, a clear lens follows the pointer and shows the documents behind the glass.
+- Expiry is now one tap, and the download limit has minus and plus buttons.
+- The decryption key is highlighted in the finished link.
+- New icon colours and link preview image.
+- The download limit can be changed again after an upload. It used to stay locked until the page was reloaded.
 - Dark mode, following the device setting.
 - **Create link** fills up as the upload runs, showing the percentage and speed, then draws a tick when the server confirms the upload.
 - After an upload, the page moves to the finished link if it would be off screen.
