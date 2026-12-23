@@ -537,6 +537,16 @@ textarea {
 progress { display: block; width: 100%; height: .85rem; margin-top: var(--space-2); accent-color: var(--accent); }
 
 .result { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
+.success-check {
+  width: 3rem;
+  height: 3rem;
+  justify-self: center;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .result-item { min-width: 0; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius); }
 .result-item h3 { margin-bottom: var(--space-3); }
 .result-item .share-note { margin-top: var(--space-3); }
@@ -864,6 +874,11 @@ button:not(.secondary, .danger, :disabled), .button:not(.secondary) { box-shadow
   .challenge-scene > .challenge-panel { animation: liquid-in .8s var(--ease-out) .15s both; }
   .challenge-panel #widget { border-radius: .4rem; animation: glow 1.8s ease-in-out 1s infinite alternate; }
 
+  /* Finished upload: the circle closes, then the tick draws inside it. Unhiding #share restarts it.
+     The gap and offset exceed the path length (1) so the round line caps leave no dot before drawing starts. */
+  .success-check > * { stroke-dasharray: 1 1.2; animation: draw .3s var(--ease-out) backwards; }
+  .success-check > path { animation-duration: .2s; animation-delay: .3s; }
+
   /* Idle motion in the illustration: the file cards float and the sparks breathe */
   .art-card-front { animation: float 6s ease-in-out infinite alternate; }
   .art-card-back { animation: float 7s ease-in-out -3s infinite alternate-reverse; }
@@ -920,6 +935,7 @@ button:not(.secondary, .danger, :disabled), .button:not(.secondary) { box-shadow
 @keyframes rise { from { opacity: 0; translate: 0 1.25rem; } }
 @keyframes reveal { from { opacity: 0; translate: 0 2.5rem; scale: .96; } }
 @keyframes pop { from { opacity: 0; scale: .6; rotate: -12deg; } }
+@keyframes draw { from { stroke-dashoffset: 1.1; } }
 @keyframes float { to { translate: 0 -.45rem; } }
 @keyframes breathe { to { scale: 1.5; opacity: .55; } }
 @keyframes breathe-orbit { to { scale: 1.06; } }
