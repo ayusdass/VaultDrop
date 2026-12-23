@@ -18,6 +18,8 @@ const limit = document.querySelector("#limit");
 const progressPanel = document.querySelector("#upload-progress");
 const progressBar = document.querySelector("#progress-bar");
 const progressDetail = document.querySelector("#progress-detail");
+const buttonProgress = document.querySelector("#button-progress");
+const TICK_MS = 700; // Lets the button fill and draw its tick (styles.css) before the link replaces the form.
 const report = document.querySelector("#metadata-report");
 const reportStatus = document.querySelector("#metadata-status");
 const reportList = document.querySelector("#file-list");
@@ -197,6 +199,8 @@ function displayProgress(percent, speed) {
     ? `${(speed / 1_000_000).toFixed(1)} MB/s`
     : `${Math.round(speed / 1000)} kB/s`;
   progressDetail.textContent = `${percent}% · ${rate}`;
+  buttonProgress.dataset.text = progressDetail.textContent;
+  uploadButton.style.setProperty("--progress", percent / 100);
 }
 
 function clearLinks() {
@@ -434,6 +438,7 @@ form.addEventListener("submit", async (event) => {
   submitWhenVerified = false;
 
   uploading = true;
+  const hadFocus = form.contains(document.activeElement);
   fileInput.disabled = true;
   for (const button of reportList.querySelectorAll("button")) button.disabled = true;
   uploadButton.disabled = true;
@@ -452,6 +457,7 @@ form.addEventListener("submit", async (event) => {
   clearLinks();
   progressPanel.hidden = false;
   displayProgress(0, 0);
+  uploadButton.classList.add("is-uploading");
   const bars = reportList.querySelectorAll("progress");
   for (const bar of bars) {
     bar.value = 0;
@@ -471,10 +477,11 @@ form.addEventListener("submit", async (event) => {
       notifyWebhook: notifying && notifyWebhook.value || undefined,
       onStage(message) {
         status.textContent = message;
+        buttonProgress.dataset.text = progressDetail.textContent; // Clears "Paused" on a retry.
       },
       onPause() {
         displayProgress(progressBar.value, 0);
-        status.textContent = "Paused, reconnecting…";
+        status.textContent = buttonProgress.dataset.text = "Paused, reconnecting…";
       },
       onFileProgress(position, bytes, confirmed) {
         const size = file.items[position].file.size;
@@ -485,6 +492,10 @@ form.addEventListener("submit", async (event) => {
         displayProgress(percent, speed);
       },
     });
+    displayProgress(100, 0);
+    progressDetail.textContent = buttonProgress.dataset.text = "100%";
+    uploadButton.classList.add("is-done");
+    const ticked = new Promise(resolve => setTimeout(resolve, TICK_MS));
     const link = new URL(`/f/${id}`, window.location.origin);
     link.hash = fragment;
     shareLink.href = link.href;
@@ -516,6 +527,7 @@ form.addEventListener("submit", async (event) => {
         .then(showMyShares, () => { status.textContent = "The share was created but could not be saved to My shares."; });
     }
     drawQr(link.href);
+    await ticked;
     // Show the result in place of the form so the same files can't be uploaded twice by accident.
     form.hidden = true;
     progressPanel.hidden = true;
@@ -535,6 +547,8 @@ form.addEventListener("submit", async (event) => {
     status.textContent = messages[error.status] ?? "The upload could not be completed. Try again.";
   } finally {
     uploading = false;
+    uploadButton.classList.remove("is-uploading", "is-done");
+    uploadButton.style.removeProperty("--progress");
     fileInput.disabled = false;
     for (const button of reportList.querySelectorAll("button")) button.disabled = false;
     noteText.disabled = false;
@@ -547,6 +561,8 @@ form.addEventListener("submit", async (event) => {
     updatePasswordOptions();
     updateNotifyOptions();
     syncMode();
+    // Disabling the focused button drops keyboard focus. Put it back for a retry.
+    if (hadFocus && !form.hidden && document.activeElement === document.body) uploadButton.focus();
     if (challenge) {
       challengeToken = "";
       delete challenge.dataset.state;

@@ -152,14 +152,18 @@
               </div>
             </div>
             <!--challenge-->
-            <button id="upload-button" type="submit" disabled>Create link</button>
+            <button id="upload-button" type="submit" disabled>
+              <span class="button-label">Create link</span>
+              <span id="button-progress" class="button-progress" aria-hidden="true">
+                <span class="button-fill"></span>
+                <svg viewBox="0 0 24 24" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5" pathLength="1"/></svg>
+              </span>
+            </button>
           </form>
 
-          <div id="upload-progress" class="upload-progress" hidden>
-            <div class="progress-heading">
-              <label for="progress-bar">Upload progress</label>
-              <p id="progress-detail"></p>
-            </div>
+          <div id="upload-progress" class="visually-hidden" hidden>
+            <label for="progress-bar">Upload progress</label>
+            <p id="progress-detail"></p>
             <progress id="progress-bar" max="100" value="0" aria-describedby="progress-detail"></progress>
           </div>
           <p id="status" class="status" role="status"></p>
