@@ -38,7 +38,7 @@ from .uploads import OCTET_STREAM, router as uploads_router
 
 FRONTEND = ROOT / "frontend"
 UNAVAILABLE_HTML = (FRONTEND / "unavailable.html").read_text(encoding="utf-8")
-CHALLENGE_CSP = MANIFEST["/static/challenge-bridge.js"]
+CHALLENGE_CSP = " ".join(f"'{MANIFEST[path]}'" for path in ("/static/challenge-bridge.js", "/static/theme.js"))
 log = logging.getLogger(__name__)
 
 
@@ -161,7 +161,7 @@ def content_policy(request: Request) -> str:
     if request.url.path == "/challenge" and settings.turnstile_site_key:
         provider = "https://challenges.cloudflare.com"
         return (
-            f"default-src 'none'; script-src '{CHALLENGE_CSP}' {provider}; "
+            f"default-src 'none'; script-src {CHALLENGE_CSP} {provider}; "
             f"style-src 'self'; font-src 'self'; img-src 'self'; connect-src {provider}; frame-src {provider}; "
             "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
         )

@@ -19,6 +19,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon.png">
   <link rel="icon" type="image/svg+xml" sizes="any" href="/static/brand/favicon.svg">
   <link rel="apple-touch-icon" sizes="180x180" href="/static/brand/apple-touch-icon.png">
+  <script src="/static/theme.js"></script>
   <link rel="stylesheet" href="/static/styles.css">
   <script type="module" src="/static/upload.js"></script>
   <script type="module" src="/static/reeded-glass.mjs"></script>
@@ -43,6 +44,12 @@
           </a>
         </span>
       </nav>
+      <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Dark mode">
+        <span class="theme-track"><span class="theme-knob">
+          <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.5 1.5M17.2 17.2l1.5 1.5M5.3 18.7l1.5-1.5M17.2 6.8l1.5-1.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+          <svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M20 14.6A8.6 8.6 0 0 1 9.4 4a8.6 8.6 0 1 0 10.6 10.6Z"/></svg>
+        </span></span>
+      </button>
     </div>
   </header>
   <main id="main" tabindex="-1">
@@ -99,7 +106,11 @@
               </span>
             </div>
             <p id="limit-note" class="option-note">Choose a limit of 1 to burn the link after its first download.</p>
-            <div class="option-group">
+            <button id="more-options" class="more-options" type="button" aria-expanded="false" aria-controls="option-group">
+              <span>More options</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div id="option-group" class="option-group">
               <div class="view-settings file-only">
                 <label class="check-label"><input id="view-only" type="checkbox" disabled> View-only</label>
                 <p id="view-eligibility" class="option-note" role="status" hidden></p>

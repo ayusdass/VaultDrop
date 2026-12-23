@@ -84,3 +84,28 @@ test("the owner gives a link more time and downloads, then revokes it", async ({
   await expect(page.locator("#status")).toHaveText("Share link revoked.");
   expect((await page.request.get(link)).status()).toBe(404);
 });
+
+test("the light and dark switch is remembered on other pages", async ({page}) => {
+  await page.emulateMedia({colorScheme: "light"});
+  await page.goto("/");
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("data-theme", "light");
+  await page.getByRole("switch", {name: "Dark mode"}).click();
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await page.goto("/privacy");
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await expect(page.getByRole("switch", {name: "Dark mode"})).toBeChecked();
+});
+
+test("on a phone, a folded option that needs fixing unfolds", async ({page}) => {
+  await page.setViewportSize({width: 390, height: 664});
+  await page.goto("/");
+  await page.locator("#file").setInputFiles({name: "a.txt", mimeType: "text/plain", buffer: Buffer.from("a")});
+  await expect(page.locator("#upload-button")).toBeEnabled();
+  await expect(page.locator("#password-toggle")).toBeHidden();
+  await page.locator("#more-options").click();
+  await page.getByLabel("Require a password").check();
+  await page.locator("#more-options").click();
+  await page.locator("#upload-button").click();
+  await expect(page.locator("#share-password")).toBeFocused();
+});
