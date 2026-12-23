@@ -15,8 +15,9 @@ from .models import RateWindow, SharedFile, UploadQuota, UploadSession
 
 RATE_LIMITS = {
     "upload_start": 16, "upload_parts": 360, "delivery": 90, "transfer": 420,
-    "manage": 60, "report": 6, "pages": 180, "static": 900, "health": 120, "other": 60,
+    "manage": 60, "report": 6, "pages": 180, "other": 60,
 }
+UNCOUNTED = {"static", "health"}
 
 
 def rate_group(path: str) -> str:

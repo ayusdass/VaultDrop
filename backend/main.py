@@ -29,7 +29,7 @@ from .controls import (
 from .envelope import BUNDLE_VERSION, METADATA_PART_BYTES, approximate_file_bytes, part_key
 from .integrity import MANIFEST, MAP_CSP, IntegrityStaticFiles, page, verify_assets
 from .reports import router as reports_router
-from .security import enforce_rate, rate_group, verify_database_role
+from .security import UNCOUNTED, enforce_rate, rate_group, verify_database_role
 from .transfers import router as transfers_router
 from .storage.base import ObjectNotFound, ObjectStorage, ReadableObject, StorageError
 from .storage.local import LocalStorage
@@ -180,6 +180,7 @@ def content_policy(request: Request) -> str:
 async def security_headers(request: Request, call_next):
     settings = request.app.state.settings
     origin = request.headers.get("origin")
+    group = rate_group(request.url.path)
     if settings.production and request.url.path != "/health" and (
         request.headers.get("host", "").casefold() != urlsplit(settings.app_origin).netloc.casefold()
     ):
@@ -190,7 +191,8 @@ async def security_headers(request: Request, call_next):
     else:
         minute = int(time()) // 60
         try:
-            allowed = await run_in_threadpool(enforce_rate, request, rate_group(request.url.path), minute)
+            # Counting a hit costs a database write, which is more than these responses cost to serve.
+            allowed = group in UNCOUNTED or await run_in_threadpool(enforce_rate, request, group, minute)
         except SQLAlchemyError:
             response = JSONResponse({"detail": "Service temporarily unavailable."}, status_code=503)
         else:
@@ -206,8 +208,9 @@ async def security_headers(request: Request, call_next):
         "Content-Security-Policy": content_policy(request),
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer",
-        "Cache-Control": "no-store",
     })
+    if group != "static" or response.status_code not in (200, 304):
+        response.headers["Cache-Control"] = "no-store"
     if settings.production:
         response.headers["Strict-Transport-Security"] = "max-age=31536000"
     return response
@@ -225,8 +228,8 @@ def home(request: Request):
     challenge = ""
     if request.app.state.settings.turnstile_site_key:
         challenge = (
-            '<div id="upload-challenge"><button id="open-challenge" type="button" class="secondary">'
-            'Verify upload</button><p id="captcha-status" class="status" role="status"></p></div>'
+            '<div id="upload-challenge"><p id="captcha-status" class="status" role="status"></p>'
+            '<button id="open-challenge" type="button" class="secondary" hidden>Open the check again</button></div>'
         )
     return page(
         "index.html", challenge=challenge, maxbytes=str(request.app.state.settings.max_file_bytes),

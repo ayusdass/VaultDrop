@@ -69,6 +69,11 @@ export function shareList(store, now = Date.now) {
       }
       return write(key, [entry, ...entries.filter(item => item.id !== entry.id && item.expiresAt > now())]);
     },
+    async update(id, changes) {
+      const {key, entries} = await read();
+      if (!key || !entries.some(entry => entry.id === id)) return entries;
+      return write(key, entries.map(entry => entry.id === id ? {...entry, ...changes} : entry));
+    },
     async remove(id) {
       const {key, entries} = await read();
       return key ? write(key, entries.filter(entry => entry.id !== id)) : [];

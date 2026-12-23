@@ -346,6 +346,37 @@ def test_last_download_is_atomic_and_metadata_previews_are_free(client):
     assert [event["action"] for event in details["events"] if event["action"] == "downloaded"] == ["downloaded"]
 
 
+def test_owner_can_extend_and_raise_an_active_link_but_not_revive_an_ended_one(client):
+    browser, _, _ = client
+    file_id, owner = publish(browser, download_limit=2, expiry_hours=1)
+    path = f"/api/manage/{file_id}"
+    before = browser.get(path, headers=owner).json()
+    assert browser.post(f"{path}/limits", json={"expiry_hours": 168}).status_code == 404
+    for invalid in ({}, {"expiry_hours": 720}, {"download_limit": 0}, {"download_limit": 101}, {"revoked_at": None}):
+        assert browser.post(f"{path}/limits", json=invalid, headers=owner).status_code in (400, 422)
+
+    assert browser.get(f"/api/files/{file_id}/download").status_code == 200
+    assert browser.post(f"{path}/limits", json={"download_limit": 1}, headers=owner).status_code == 400
+    assert browser.post(f"{path}/limits", json={"expiry_hours": 168, "download_limit": 3}, headers=owner).status_code == 204
+    after = browser.get(path, headers=owner).json()
+    assert after["download_limit"] == 3 and after["downloads_used"] == 1
+    assert after["expires_at"] > before["expires_at"]
+
+    # Extending again and again stops 30 days after the link was created.
+    with app.state.sessions.begin() as db:
+        db.execute(update(SharedFile).where(SharedFile.id == file_id).values(
+            created_at=func.clock_timestamp() - timedelta(days=29)))
+    assert browser.post(f"{path}/limits", json={"expiry_hours": 168}, headers=owner).status_code == 204
+    with app.state.sessions() as db:
+        share = db.get(SharedFile, file_id)
+        assert share.expires_at - share.created_at == timedelta(days=30)
+
+    for _ in range(2):
+        assert browser.get(f"/api/files/{file_id}/download").status_code == 200
+    assert browser.post(f"{path}/limits", json={"download_limit": 50}, headers=owner).status_code == 409
+    assert browser.get(f"/api/files/{file_id}/download").status_code == 404
+
+
 def test_public_unavailable_pages_are_identical(client):
     browser, _, _ = client
     expired, _ = publish(browser)
@@ -564,8 +595,7 @@ def test_rate_limits_ignore_forged_addresses_and_apply_to_every_route_group(clie
 
     browser, _, _ = client
     paths = {
-        "/": "pages", "/static/styles.css": "static", "/health": "health",
-        "/api/uploads": "upload_start", "/api/uploads/id/parts/1": "upload_parts",
+        "/": "pages", "/api/uploads": "upload_start", "/api/uploads/id/parts/1": "upload_parts",
         "/api/files/id/metadata": "delivery", "/api/transfers/id/parts/1": "transfer",
         "/api/manage/id": "manage", "/api/reports": "report", "/missing": "other",
     }
@@ -577,6 +607,33 @@ def test_rate_limits_ignore_forged_addresses_and_apply_to_every_route_group(clie
         blocked = browser.get(path, headers={"X-Forwarded-For": "203.0.113.42", "CF-Connecting-IP": "203.0.113.43"})
         assert blocked.status_code == 429
         assert int(blocked.headers["retry-after"]) > 0
+
+
+def test_health_and_static_files_answer_without_the_database(client, monkeypatch):
+    browser, _, _ = client
+    monkeypatch.setattr("backend.main.enforce_rate", lambda *_: pytest.fail("used the database"))
+    assert browser.get("/health").json() == {"status": "ok"}
+    assert browser.get("/static/styles.css").status_code == 200
+
+
+def test_static_files_are_cached_by_version_and_pages_never_are(client):
+    import re
+
+    browser, _, _ = client
+    home = browser.get("/")
+    assert home.headers["cache-control"] == "no-store"
+    script = re.search(r'type="module" src="([^"]+)"', home.text)[1]
+    assert "?v=" in script and '<link rel="modulepreload" href="/static/crypto.mjs?v=' in home.text
+    forever = browser.get(script)
+    assert forever.headers["cache-control"] == "public, max-age=31536000, immutable"
+    # An old or missing version is never kept, so a stale page can't pin the wrong file.
+    for url in (script.split("?")[0], script.split("?")[0] + "?v=old"):
+        plain = browser.get(url)
+        assert plain.headers["cache-control"] == "no-cache"
+        repeat = browser.get(url, headers={"If-None-Match": "W/" + plain.headers["etag"]})
+        assert repeat.status_code == 304 and not repeat.content
+    assert browser.get("/static/fonts/space-grotesk-variable-2.0.0.woff2").headers["cache-control"].endswith("immutable")
+    assert browser.get("/static/missing.js").headers["cache-control"] == "no-store"
 
 
 def test_report_accepts_only_known_fields_and_deduplicates_without_storing_ips(client):
@@ -738,19 +795,18 @@ def test_secret_notes_reuse_the_one_download_share_flow(client):
 
 
 def test_integrity_hashes_guard_html_and_script_reads(client, monkeypatch):
-    from backend.integrity import MANIFEST, MAP_CSP, STATIC
+    from backend.integrity import MANIFEST, MAP_CSP, STATIC, versioned
 
     browser, _, _ = client
     home = browser.get("/")
     assert 'type="file" multiple' in home.text
     assert f'data-max-bytes="{CHUNK_BYTES + 32}"' in home.text
     for path in ("/static/bundle.mjs", "/static/bundle-download.mjs"):
-        assert f'"{path}":"{MANIFEST[path]}"' in home.text
+        assert f'"{versioned(path)}":"{MANIFEST[path]}"' in home.text
         assert browser.get(path).status_code == 200
     expected = MANIFEST["/static/upload.js"]
     assert f'integrity="{expected}"' in home.text
     assert f"'{MAP_CSP}'" in home.headers["content-security-policy"]
-    assert f'"/static/crypto.mjs":"{MANIFEST["/static/crypto.mjs"]}"' in home.text
     assert browser.get("/static/upload.js").status_code == 200
     original = type(STATIC).read_bytes
 

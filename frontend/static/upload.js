@@ -1,5 +1,6 @@
 import {uploadFile} from "./upload-transfer.mjs";
 import {thumbnail} from "./bundle.mjs";
+import {suggestPassword} from "./password.mjs";
 import {preloadCleaner, sanitizeFile} from "./metadata.mjs";
 import {detectViewType, MAX_FILES, NOTE_TYPE, normalizeRecipient, VIEW_MAX_BYTES} from "./file-types.mjs";
 import qrcode from "./vendor/qrcode-generator-2.0.4.mjs";
@@ -50,6 +51,7 @@ window.addEventListener("beforeunload", event => {
 });
 let challengeToken = "";
 let challengeChannel;
+let submitWhenVerified = false;
 
 const uploadGuide = document.querySelector("#upload-guide");
 const guideDismissedKey = "vaultdrop-upload-guide-dismissed";
@@ -72,10 +74,13 @@ document.querySelector("#dismiss-upload-guide").addEventListener("click", () => 
   fileInput.focus();
 });
 
+let startChallenge;
 if (challenge) {
   const openChallenge = document.querySelector("#open-challenge");
   const captchaStatus = document.querySelector("#captcha-status");
-  openChallenge.addEventListener("click", () => {
+  openChallenge.addEventListener("click", () => startChallenge());
+  startChallenge = () => {
+    submitWhenVerified = true;
     challengeToken = "";
     challengeChannel?.close();
     const nonce = crypto.randomUUID().replaceAll("-", "");
@@ -87,12 +92,15 @@ if (challenge) {
       captchaStatus.textContent = challengeToken
         ? "Upload verified."
         : "Verification failed. Open a new check to try again.";
+      openChallenge.hidden = Boolean(challengeToken);
       challengeChannel.close();
+      if (challengeToken && submitWhenVerified) form.requestSubmit();
     };
     window.open(`/challenge#${nonce}`, "_blank", "noopener,noreferrer");
     challenge.dataset.state = "waiting";
-    captchaStatus.textContent = "Finish verification in the new tab.";
-  });
+    captchaStatus.textContent = "Finish the quick check in the new tab. Your link is created as soon as it passes.";
+    openChallenge.hidden = false;
+  };
 }
 
 function updatePasswordOptions() {
@@ -102,8 +110,29 @@ function updatePasswordOptions() {
 }
 passwordInput.addEventListener("input", () => passwordInput.setCustomValidity(""));
 passwordToggle.addEventListener("change", () => {
-  if (!passwordToggle.checked) passwordInput.value = "";
+  if (!passwordToggle.checked) clearPassword();
   updatePasswordOptions();
+});
+
+const showPassword = document.querySelector("#show-password");
+const passwordResult = document.querySelector("#password-result");
+let sharePassword = ""; // Kept only while the finished share is on screen.
+
+function revealPassword(visible) {
+  passwordInput.type = visible ? "text" : "password";
+  showPassword.textContent = visible ? "Hide" : "Show";
+  showPassword.setAttribute("aria-pressed", String(visible));
+}
+function clearPassword() {
+  passwordInput.value = "";
+  revealPassword(false);
+}
+showPassword.addEventListener("click", () => revealPassword(passwordInput.type === "password"));
+document.querySelector("#suggest-password").addEventListener("click", () => {
+  passwordInput.value = suggestPassword();
+  passwordInput.setCustomValidity("");
+  revealPassword(true);
+  passwordInput.focus();
 });
 
 function updateNotifyOptions() {
@@ -152,6 +181,7 @@ function syncMode() {
 }
 for (const radio of form.elements.mode) {
   radio.addEventListener("change", () => {
+    submitWhenVerified = false;
     form.classList.add("mode-anim"); // CSS plays the switch animation only after a real switch.
     syncMode();
   });
@@ -171,6 +201,7 @@ function displayProgress(percent, speed) {
 
 function clearLinks() {
   share.hidden = true;
+  sharePassword = "";
   for (const link of [shareLink, manageLink]) {
     link.removeAttribute("href");
     link.textContent = "";
@@ -221,20 +252,37 @@ fileInput.addEventListener("change", () => {
   addFiles(files);
 });
 
-picker.addEventListener("dragover", event => {
+// Dropping or pasting works anywhere on the page. Without this, a file dropped beside the box replaces the page.
+function acceptFiles(files) {
+  if (form.hidden || fileInput.disabled) return;
+  if (noteToggle.checked) document.querySelector("#mode-file").click();
+  addFiles(files);
+}
+const hasFiles = event => event.dataTransfer?.types.includes("Files");
+window.addEventListener("dragover", event => {
+  if (!hasFiles(event)) return;
   event.preventDefault();
   if (!fileInput.disabled) picker.classList.add("is-dragging");
 });
-picker.addEventListener("dragleave", () => picker.classList.remove("is-dragging"));
-picker.addEventListener("drop", event => {
+window.addEventListener("dragleave", event => {
+  if (!event.relatedTarget) picker.classList.remove("is-dragging");
+});
+window.addEventListener("drop", event => {
+  if (!hasFiles(event)) return;
   event.preventDefault();
   picker.classList.remove("is-dragging");
-  if (fileInput.disabled) return;
   if (Array.from(event.dataTransfer.items).some(item => item.webkitGetAsEntry?.()?.isDirectory)) {
-    showSelectionError("Choose individual files instead of folders. No files were added.");
+    if (!fileInput.disabled) showSelectionError("Choose individual files instead of folders. No files were added.");
     return;
   }
-  addFiles(Array.from(event.dataTransfer.files));
+  acceptFiles(Array.from(event.dataTransfer.files));
+});
+document.addEventListener("paste", event => {
+  const files = Array.from(event.clipboardData?.files ?? []);
+  // Copied text can come with a picture of itself. Leave that to the text field.
+  if (!files.length || event.clipboardData.types.includes("text/plain")) return;
+  event.preventDefault();
+  acceptFiles(files);
 });
 
 function renderRow({original}, index) {
@@ -280,6 +328,7 @@ async function reviewSelection(items) {
   const controller = new AbortController();
   selection = controller;
   selected = items;
+  submitWhenVerified = false; // A check in progress was for the earlier selection.
   const multiple = items.length > 1;
   approvedFile = undefined;
   approvedViewType = undefined;
@@ -288,7 +337,7 @@ async function reviewSelection(items) {
   viewEligibility.hidden = !multiple;
   if (multiple) viewEligibility.textContent = "View-only works with a single image or PDF.";
   recipient.value = "";
-  passwordInput.value = "";
+  clearPassword();
   recipient.setCustomValidity("");
   updateViewOptions();
   uploadButton.disabled = true;
@@ -353,10 +402,6 @@ form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const note = noteToggle.checked;
   if (uploadButton.disabled || (note ? !noteText.value.trim() : !approvedFile)) return;
-  if (challenge && !challengeToken) {
-    status.textContent = "Complete upload verification before creating the link.";
-    return;
-  }
   const password = passwordToggle.checked ? passwordInput.value : undefined;
   if (passwordToggle.checked && [...(password ?? "")].length < MIN_PASSWORD_LENGTH) {
     passwordInput.setCustomValidity(`Use at least ${MIN_PASSWORD_LENGTH} characters.`);
@@ -382,6 +427,11 @@ form.addEventListener("submit", async (event) => {
     status.textContent = "Encryption requires HTTPS or a localhost address.";
     return;
   }
+  if (challenge && !challengeToken) {
+    startChallenge();
+    return;
+  }
+  submitWhenVerified = false;
 
   uploading = true;
   fileInput.disabled = true;
@@ -451,7 +501,9 @@ form.addEventListener("submit", async (event) => {
       : file.items ? "Opening the file list uses one session. Keep the tab open while saving files."
         : "Anyone with the full link can decrypt the file.";
     if (password) shareNote.textContent += " Send the password separately from the link.";
-    passwordInput.value = "";
+    sharePassword = password ?? "";
+    passwordResult.hidden = !password;
+    clearPassword();
     noteText.value = "";
     if (rememberToggle.checked) {
       const name = note ? "Secret note" : file.items
@@ -515,6 +567,14 @@ function wireCopy(button, link, successMessage) {
 }
 
 wireCopy("#copy-button", shareLink, "Share link copied.");
+document.querySelector("#copy-password").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(sharePassword);
+    status.textContent = "Password copied.";
+  } catch {
+    status.textContent = `This browser blocked copying. Your password is ${sharePassword}`;
+  }
+});
 
 function drawQr(text) {
   const code = qrcode(0, "M");

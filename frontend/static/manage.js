@@ -1,3 +1,5 @@
+import {indexedStore, shareList} from "./my-shares.mjs";
+
 const [, id] = window.location.pathname.match(/^\/manage\/([0-9a-f]{32})$/) ?? [];
 const token = window.location.hash.slice(1);
 const status = document.querySelector("#status");
@@ -10,6 +12,9 @@ const log = document.querySelector("#access-log");
 const empty = document.querySelector("#empty-log");
 const shareState = document.querySelector("#share-state");
 const date = new Intl.DateTimeFormat(undefined, {dateStyle: "medium", timeStyle: "long"});
+const limits = document.querySelector("#limits");
+const newExpiry = document.querySelector("#new-expiry");
+const newLimit = document.querySelector("#new-limit");
 let offset = null;
 
 function formatBytes(bytes) {
@@ -40,6 +45,13 @@ if (id && /^[A-Za-z0-9_-]{43}$/.test(token)) {
       const left = details.download_limit - details.downloads_used;
       facts.push(`${details.downloads_used} of ${details.download_limit} ${unit} used, ${left} left`);
     }
+    limits.hidden = !details.available || details.download_limit == null;
+    if (!limits.hidden) {
+      newExpiry.value = "";
+      newLimit.min = details.downloads_used + 1;
+      newLimit.value = details.download_limit;
+      document.querySelector("#new-limit-label").textContent = `${unit[0].toUpperCase()}${unit.slice(1)} allowed`;
+    }
     shareState.textContent = details.available
       ? facts.join(" · ")
       : details.active_claim ? "No new sessions left. You can still revoke active access."
@@ -55,6 +67,12 @@ if (id && /^[A-Za-z0-9_-]{43}$/.test(token)) {
       }
     }
     offset = details.next_offset;
+    // Keep this browser's My shares entry, if there is one, in step with the link.
+    if (details.expires_at) {
+      shareList(indexedStore()).update(id, {
+        expiresAt: Date.parse(details.expires_at), limit: details.download_limit,
+      }).catch(() => {});
+    }
     revokeButton.hidden = !details.available && !details.active_claim;
     log.hidden = events.rows.length === 0;
     empty.hidden = events.rows.length !== 0;
@@ -76,12 +94,51 @@ if (id && /^[A-Za-z0-9_-]{43}$/.test(token)) {
 
   refresh.addEventListener("click", () => refreshLog());
   older.addEventListener("click", () => refreshLog(offset));
+  limits.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = limits.querySelector("button");
+    button.disabled = true;
+    try {
+      const response = await fetch(`${path}/limits`, {
+        method: "POST", headers: {...headers, "Content-Type": "application/json"},
+        body: JSON.stringify({
+          expiry_hours: newExpiry.value ? Number(newExpiry.value) : null, download_limit: newLimit.valueAsNumber,
+        }),
+      });
+      if (!response.ok && response.status !== 409 && response.status !== 400) throw new Error("Update failed.");
+      await load();
+      status.textContent = response.ok ? "Changes saved. The same share link keeps working."
+        : response.status === 409 ? "This link has already ended, so it can't be changed."
+          : "Someone used the link in the meantime. Check the limit and try again.";
+    } catch {
+      status.textContent = "Could not save the changes. Try again.";
+    } finally {
+      button.disabled = false;
+    }
+  });
+  // Revoking can't be undone, so it takes a second click.
+  let revokeTimer;
+  function resetRevoke() {
+    clearTimeout(revokeTimer);
+    revokeButton.textContent = "Revoke link";
+    revokeTimer = undefined;
+  }
   revokeButton.addEventListener("click", async () => {
+    if (!revokeTimer) {
+      revokeButton.textContent = "Revoke for good?";
+      status.textContent = "Revoking can't be undone. Click again to turn the link off.";
+      revokeTimer = setTimeout(() => {
+        resetRevoke();
+        status.textContent = "";
+      }, 8000);
+      return;
+    }
+    resetRevoke();
     revokeButton.disabled = true;
     try {
       const response = await fetch(`${path}/revoke`, {method: "POST", headers});
       if (!response.ok) throw new Error("Revoke failed.");
-      revokeButton.hidden = true;
+      revokeButton.hidden = limits.hidden = true;
       shareState.textContent = "This share link is no longer available.";
       status.textContent = "Share link revoked.";
     } catch {
