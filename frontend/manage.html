@@ -23,11 +23,29 @@
   <main id="main" class="scene" tabindex="-1">
     <span class="icon-tile scene-icon glyph glyph-lock" aria-hidden="true"></span>
     <h1>Manage a share</h1>
-    <p class="notice">Review access activity or turn off the share link.</p>
+    <p class="notice">Review access activity, change the limits, or turn off the share link.</p>
     <section class="panel" aria-label="Share controls and access log">
       <p id="status" class="status" role="status">Opening manage link…</p>
       <div id="controls" hidden>
         <p id="share-state"></p>
+        <form id="limits" class="manage-limits" hidden>
+          <h2 class="manage-heading">Change the limits</h2>
+          <div class="share-options">
+            <label for="new-expiry">Link expires
+              <select id="new-expiry">
+                <option value="">No change</option>
+                <option value="1">1 hour from now</option>
+                <option value="24">1 day from now</option>
+                <option value="168">7 days from now</option>
+              </select>
+            </label>
+            <label for="new-limit"><span id="new-limit-label">Downloads allowed</span>
+              <input id="new-limit" type="number" min="1" max="100" step="1" required>
+            </label>
+          </div>
+          <p class="option-note">A link can stay open for up to 30 days after you created it. Once it has ended, it can't be reopened.</p>
+          <button type="submit" class="secondary">Save changes</button>
+        </form>
         <div class="link-row">
           <button id="revoke" class="danger" type="button" hidden>Revoke link</button>
           <button id="refresh" class="secondary" type="button">Refresh log</button>

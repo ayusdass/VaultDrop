@@ -79,7 +79,7 @@
             <label class="file-picker file-only" for="file">
               <span class="icon-tile glyph glyph-upload" aria-hidden="true"></span>
               <span>
-                <span id="picker-action">Choose files</span> or drop them here
+                <span id="picker-action">Choose files</span>, drop or paste them
                 <span id="picker-hint" class="option-note">Up to 20 files per link</span>
               </span>
               <input id="file" type="file" multiple data-max-bytes="<!--maxbytes-->" aria-labelledby="picker-action" aria-describedby="picker-hint">
@@ -94,8 +94,8 @@
               <summary>How to share a file</summary>
               <ol>
                 <li><strong>Choose your files.</strong> Review each metadata check. You can share up to 20 files together. Each can be saved separately.</li>
-                <li><strong>Create your link.</strong> Complete <strong>Verify upload</strong> if prompted, then click <strong>Create link</strong>. By default, the link allows one download or one multi-file session.</li>
-                <li><strong>Send the share link.</strong> Keep the separate manage link for yourself. It lets you see activity or revoke access.</li>
+                <li><strong>Create your link.</strong> Click <strong>Create link</strong>. If a quick check opens in a new tab, your link is created as soon as it passes. By default, the link allows one download or one multi-file session.</li>
+                <li><strong>Send the share link.</strong> Keep the separate manage link for yourself. It lets you see activity, change the limits or turn the link off.</li>
               </ol>
               <button id="dismiss-upload-guide" class="secondary" type="button">Got it</button>
             </details>
@@ -127,6 +127,10 @@
                 <div id="password-settings" class="option-fields" hidden>
                   <label for="share-password">Share password</label>
                   <input id="share-password" type="password" minlength="4" maxlength="256" autocomplete="new-password" aria-describedby="password-note" disabled>
+                  <div class="link-row">
+                    <button id="suggest-password" class="secondary" type="button">Suggest a strong one</button>
+                    <button id="show-password" class="secondary" type="button" aria-pressed="false">Show</button>
+                  </div>
                   <p id="password-note" class="option-note">Use at least 4 characters. Longer is safer, ideally a few unrelated words. Send the password separately from the share link.</p>
                 </div>
               </div>
@@ -175,13 +179,18 @@
               </details>
               <p id="share-note" class="share-note">Anyone with the full link can decrypt the file.</p>
             </div>
+            <div id="password-result" class="result-item" hidden>
+              <h3>Your share password</h3>
+              <button id="copy-password" class="secondary" type="button">Copy password</button>
+              <p class="share-note">Send it in a different app from the link. It isn't stored anywhere, so copy it before you leave this page.</p>
+            </div>
             <div class="result-item">
               <h3>Your private manage link</h3>
               <div class="link-row">
                 <a id="manage-link"></a>
                 <button id="copy-manage" class="secondary" type="button">Copy manage link</button>
               </div>
-              <p class="share-note">Save this link now. It gives access to the activity log and revoke control.</p>
+              <p class="share-note">Save this link now. It lets you see activity, give people more time, or turn the link off.</p>
             </div>
             <button id="share-another" type="button">Share another file</button>
           </section>

@@ -37,3 +37,43 @@ test("legacy metadata honors the signed Range and never fetches the whole object
   assert.equal(await new Response(stream).text(), "metadata only");
   assert.equal(range, "bytes=0-4131");
 });
+
+test("a dropped connection resumes the same grant without repeating or losing bytes", async (context) => {
+  const endpoint = "/api/transfers/file-id";
+  let paused = 0;
+  let objects = 0;
+  context.mock.method(globalThis, "fetch", async (url) => {
+    if (url === endpoint) return new Response(null, {status: 204});
+    if (url.startsWith(endpoint)) return Response.json({url: "https://private.r2.cloudflarestorage.com/object"});
+    objects += 1;
+    if (objects === 2) throw new TypeError("Failed to fetch");
+    if (objects > 2) return new Response("0123456789");
+    let sent = false;
+    return new Response(new ReadableStream({
+      pull(controller) {
+        if (sent) controller.error(new TypeError("network error"));
+        else controller.enqueue(new TextEncoder().encode("0123"));
+        sent = true;
+      },
+    }));
+  });
+  const stream = await ciphertextBody(
+    Response.json({token: "disposable", parts: 1}), "file-id", "download", new AbortController().signal, () => { paused += 1; },
+  );
+  assert.equal(await new Response(stream).text(), "0123456789");
+  assert.equal(objects, 3);
+  assert.equal(paused, 2);
+});
+
+test("a revoked transfer stops at once", async (context) => {
+  let parts = 0;
+  context.mock.method(globalThis, "fetch", async (url) => {
+    if (url.includes("/parts/")) parts += 1;
+    return new Response(null, {status: 404});
+  });
+  const stream = await ciphertextBody(
+    Response.json({token: "disposable", parts: 2}), "file-id", "download", new AbortController().signal,
+  );
+  await assert.rejects(new Response(stream).text());
+  assert.equal(parts, 1);
+});

@@ -3,9 +3,10 @@
 import logging
 import secrets
 from datetime import timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import and_, case, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
@@ -20,6 +21,7 @@ log = logging.getLogger(__name__)
 LEASE_DURATION = timedelta(minutes=2)
 LEASE_HEARTBEAT_SECONDS = 30
 LOG_PAGE_SIZE = 50
+MAX_LIFETIME = timedelta(days=30)
 
 
 def available_now():
@@ -172,6 +174,35 @@ def manage_details(request: Request, file_id: str, offset: Annotated[int, Query(
             ],
             "next_offset": offset + LOG_PAGE_SIZE if len(events) > LOG_PAGE_SIZE else None,
         }
+
+
+class ShareLimits(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    expiry_hours: Literal[1, 24, 168] | None = None  # Counted from now.
+    download_limit: int | None = Field(None, ge=1, le=100)
+
+
+@manage_router.post("/{file_id}/limits", status_code=204)
+def change_limits(request: Request, file_id: str, limits: ShareLimits):
+    changes = {}
+    if limits.expiry_hours is not None:
+        changes["expires_at"] = func.least(
+            func.clock_timestamp() + timedelta(hours=limits.expiry_hours), SharedFile.created_at + MAX_LIFETIME,
+        )
+    if limits.download_limit is not None:
+        changes["download_limit"] = limits.download_limit
+    if not changes:
+        raise HTTPException(400, "Choose a new expiry or limit.")
+    with request.app.state.sessions.begin() as db:
+        require_owner(db, request, file_id)
+        # An ended link stays ended: its files may already be deleted.
+        share = db.scalar(select(SharedFile).where(SharedFile.id == file_id, available_now()).with_for_update())
+        if share is None:
+            raise HTTPException(409, "This share link has already ended.")
+        if limits.download_limit is not None and limits.download_limit <= share.downloads_used:
+            raise HTTPException(400, "The limit must be higher than the number already used.")
+        db.execute(update(SharedFile).where(SharedFile.id == file_id).values(**changes))
+    return Response(status_code=204)
 
 
 @manage_router.post("/{file_id}/revoke", status_code=204)

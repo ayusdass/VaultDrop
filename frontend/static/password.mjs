@@ -7,6 +7,13 @@ const WRAPPED_BYTES = 48;
 const PREFIX = "#p1.";
 const AAD = new TextEncoder().encode("VaultDrop file key p1");
 
+// 16 characters from 32 easy-to-read ones: 80 random bits, far beyond guessing.
+const EASY_CHARACTERS = "abcdefghijkmnpqrstuvwxyz23456789";
+export function suggestPassword() {
+  const letters = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => EASY_CHARACTERS[byte % 32]).join("");
+  return letters.match(/.{4}/g).join("-");
+}
+
 export function isPasswordLink(fragment) {
   return fragment.startsWith(PREFIX);
 }

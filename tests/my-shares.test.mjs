@@ -55,6 +55,16 @@ test("new entries come first, and remove, prune and clear work", async () => {
   assert.deepEqual(await list.load(), []);
 });
 
+test("an entry follows changes made on the manage page", async () => {
+  const list = shareList(memoryStore(), () => 1);
+  await list.update("a", {expiresAt: 5});
+  assert.equal(await list.enabled(), false, "an update must not turn the feature on");
+  await list.add(entry("a", 50));
+  await list.update("missing", {expiresAt: 900});
+  await list.update("a", {expiresAt: 900});
+  assert.deepEqual((await list.load()).map(item => [item.id, item.expiresAt]), [["a", 900]]);
+});
+
 test("a tampered list fails to open", async () => {
   const store = memoryStore();
   const list = shareList(store);
