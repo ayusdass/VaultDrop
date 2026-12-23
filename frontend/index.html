@@ -152,19 +152,27 @@
               </div>
             </div>
             <!--challenge-->
-            <button id="upload-button" type="submit" disabled>Create link</button>
+            <button id="upload-button" type="submit" disabled>
+              <span class="button-label">Create link</span>
+              <span id="button-progress" class="button-progress" aria-hidden="true">
+                <span class="button-fill"></span>
+                <svg viewBox="0 0 24 24" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5" pathLength="1"/></svg>
+              </span>
+            </button>
           </form>
 
-          <div id="upload-progress" class="upload-progress" hidden>
-            <div class="progress-heading">
-              <label for="progress-bar">Upload progress</label>
-              <p id="progress-detail"></p>
-            </div>
+          <div id="upload-progress" class="visually-hidden" hidden>
+            <label for="progress-bar">Upload progress</label>
+            <p id="progress-detail"></p>
             <progress id="progress-bar" max="100" value="0" aria-describedby="progress-detail"></progress>
           </div>
           <p id="status" class="status" role="status"></p>
 
           <section id="share" class="result" aria-labelledby="share-title" hidden>
+            <svg class="success-check" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+              <circle cx="24" cy="24" r="21" pathLength="1" transform="rotate(-90 24 24)"/>
+              <path d="m15 24.5 6.5 6.5L33.5 18" pathLength="1"/>
+            </svg>
             <div class="result-item">
               <h3 id="share-title">Your share link</h3>
               <div class="link-row">

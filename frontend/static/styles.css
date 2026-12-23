@@ -372,7 +372,39 @@ button:disabled { background: var(--tint); border-color: var(--line); color: var
 button.secondary:not(:disabled):hover, .button.secondary:hover { background: var(--tint); }
 button.danger { background: var(--surface); color: var(--error); border-color: var(--error); }
 button.danger:not(:disabled):hover { background: var(--error-surface); }
-#upload-button { width: 100%; }
+#upload-button { position: relative; width: 100%; overflow: hidden; }
+
+@property --progress { syntax: "<number>"; inherits: true; initial-value: 0; }
+/* While uploading, the button is the progress bar. The label keeps its size, and the text is drawn twice:
+   dark below the fill and light above it, clipped to the filled part (upload.js sets --progress from 0 to 1). */
+#upload-button.is-uploading { border-color: var(--accent); background: var(--tint); color: var(--ink); cursor: progress; }
+.is-uploading .button-label, .button-progress { opacity: 0; }
+.is-uploading .button-progress { opacity: 1; }
+.button-progress, .button-progress::before, .button-progress::after, .button-fill { position: absolute; inset: 0; }
+.button-progress::before, .button-progress::after {
+  content: attr(data-text);
+  display: grid;
+  place-items: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.button-progress::after { color: var(--accent-text); clip-path: inset(0 calc(100% - 100% * var(--progress)) 0 0); }
+.button-fill { background: var(--accent); transform: scaleX(var(--progress)); transform-origin: left; }
+.button-progress svg {
+  display: none;
+  position: absolute;
+  inset-block-start: calc(50% - .625rem);
+  inset-inline-start: calc(50% - 2.1rem);
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: var(--accent-text);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.is-done .button-progress svg { display: block; }
+.is-done .button-progress::before, .is-done .button-progress::after { padding-inline-start: 1.65rem; }
 
 /* File or Note: the radio pair shows one set of fields with no script. */
 .mode-switch {
@@ -537,6 +569,17 @@ textarea {
 progress { display: block; width: 100%; height: .85rem; margin-top: var(--space-2); accent-color: var(--accent); }
 
 .result { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
+.success-check {
+  scroll-margin-block: 9.5rem 1rem; /* Room for the sticky header and the status message above. */
+  width: 3rem;
+  height: 3rem;
+  justify-self: center;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .result-item { min-width: 0; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius); }
 .result-item h3 { margin-bottom: var(--space-3); }
 .result-item .share-note { margin-top: var(--space-3); }
@@ -864,6 +907,17 @@ button:not(.secondary, .danger, :disabled), .button:not(.secondary) { box-shadow
   .challenge-scene > .challenge-panel { animation: liquid-in .8s var(--ease-out) .15s both; }
   .challenge-panel #widget { border-radius: .4rem; animation: glow 1.8s ease-in-out 1s infinite alternate; }
 
+  .button-label, .button-progress { transition: opacity .2s ease; }
+  /* Animating the value itself, not the fill and the text clip, keeps the two edges together.
+     The negative delay keeps the fill moving when updates arrive faster than a slow device draws. */
+  #upload-button { transition: color .16s ease, background-color .16s ease, transform .14s var(--ease-out), --progress .3s var(--ease-out) -.03s; }
+  .button-progress path { stroke-dasharray: 1 1.2; animation: draw .4s var(--ease-out) .2s backwards; }
+
+  /* Finished upload: the circle closes, then the tick draws inside it. Unhiding #share restarts it.
+     The gap and offset exceed the path length (1) so the round line caps leave no dot before drawing starts. */
+  .success-check > * { stroke-dasharray: 1 1.2; animation: draw .3s var(--ease-out) backwards; }
+  .success-check > path { animation-duration: .2s; animation-delay: .3s; }
+
   /* Idle motion in the illustration: the file cards float and the sparks breathe */
   .art-card-front { animation: float 6s ease-in-out infinite alternate; }
   .art-card-back { animation: float 7s ease-in-out -3s infinite alternate-reverse; }
@@ -920,6 +974,7 @@ button:not(.secondary, .danger, :disabled), .button:not(.secondary) { box-shadow
 @keyframes rise { from { opacity: 0; translate: 0 1.25rem; } }
 @keyframes reveal { from { opacity: 0; translate: 0 2.5rem; scale: .96; } }
 @keyframes pop { from { opacity: 0; scale: .6; rotate: -12deg; } }
+@keyframes draw { from { stroke-dashoffset: 1.1; } }
 @keyframes float { to { translate: 0 -.45rem; } }
 @keyframes breathe { to { scale: 1.5; opacity: .55; } }
 @keyframes breathe-orbit { to { scale: 1.06; } }
