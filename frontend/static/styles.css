@@ -9,7 +9,7 @@
 /* Reeded glass: a cobalt ground behind ribbed glass, with light glass panels on top.
    Text colours belong to the surface they sit on. :root holds the cobalt ground, and each other surface sets its own. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --cobalt: #1d35e0;
   --night: #0a1250;
   --butter: #ffd84d;
@@ -58,29 +58,29 @@
   background: var(--cobalt);
 }
 
-/* Dark mode follows the device setting. The glass panels turn to night blue, and the bright bands calm down. */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --cobalt: #1829b4;
-    --panel-ink: #f0f3ff;
-    --panel-muted: #bdc8f5;
-    --panel-accent: #a9c4ff;
-    --panel-line: rgb(169 196 255 / .24);
-    --panel-inset: rgb(169 196 255 / .13);
-    --panel-solid: #111a63;
-    --panel-glass: linear-gradient(150deg, rgb(24 35 122 / .94), rgb(10 18 80 / .9));
-    --panel-shadow: inset 0 1px 0 rgb(169 196 255 / .4), inset 0 0 0 1px rgb(169 196 255 / .2), 0 40px 80px rgb(3 7 45 / .55);
-    --field: #0a1250;
-    --field-ink: #f0f3ff;
-    --field-line: #7f8fd8;
-    --raised: #33429f;
-    --raised-hover: #4353b8;
-    --button: #fff;
-    --button-ink: #0a1250;
-    --button-hover: #dbe3ff;
-    --error: #ffb5a5;
-    --error-surface: #4b1a35;
-  }
+/* Dark mode follows the device setting until the person uses the switch (theme.js sets data-theme).
+   The glass panels turn to night blue, and the bright bands calm down. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --cobalt: #1829b4;
+  --panel-ink: #f0f3ff;
+  --panel-muted: #bdc8f5;
+  --panel-accent: #a9c4ff;
+  --panel-line: rgb(169 196 255 / .24);
+  --panel-inset: rgb(169 196 255 / .13);
+  --panel-solid: #111a63;
+  --panel-glass: linear-gradient(150deg, rgb(24 35 122 / .94), rgb(10 18 80 / .9));
+  --panel-shadow: inset 0 1px 0 rgb(169 196 255 / .4), inset 0 0 0 1px rgb(169 196 255 / .2), 0 40px 80px rgb(3 7 45 / .55);
+  --field: #0a1250;
+  --field-ink: #f0f3ff;
+  --field-line: #7f8fd8;
+  --raised: #4152bd;
+  --raised-hover: #5263cf;
+  --button: #fff;
+  --button-ink: #0a1250;
+  --button-hover: #dbe3ff;
+  --error: #ffb5a5;
+  --error-surface: #4b1a35;
 }
 
 * { box-sizing: border-box; }
@@ -149,6 +149,17 @@ main:focus-visible { outline: none; }
 }
 
 .wordmark img { display: block; width: 1.9rem; height: 1.9rem; filter: brightness(0) invert(1); }
+.header-inner .wordmark { margin-inline-end: auto; }
+.theme-toggle, .theme-toggle:not(:disabled):hover { padding: .375rem 0; background: none; }
+:root:not([data-theme]) .theme-toggle { display: none; }
+.theme-track { display: block; width: 3.75rem; height: 2rem; padding: .1875rem; border-radius: 1rem; background: rgb(10 18 80 / .55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .35); }
+.theme-knob { position: relative; display: block; width: 1.625rem; height: 1.625rem; border-radius: 50%; background: var(--butter); color: var(--night); }
+[data-theme="dark"] .theme-knob { translate: 1.75rem 0; background: #fff; }
+.theme-knob svg { position: absolute; inset: .25rem; width: 1.125rem; height: 1.125rem; }
+.theme-moon, [data-theme="dark"] .theme-sun { opacity: 0; rotate: -90deg; scale: .4; }
+[data-theme="dark"] .theme-moon { opacity: 1; rotate: none; scale: 1; }
+/* theme.js grows the new colours out of the switch, so the default cross-fade is off. */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 .site-header nav { display: flex; align-items: center; gap: clamp(.65rem, 3vw, 1.75rem); }
 .site-header nav a {
   display: grid;
@@ -309,9 +320,9 @@ button.danger:not(:disabled):hover { background: var(--error); color: var(--erro
 
 /* Radio choices drawn as one segmented control. The file or note pair also switches the fields, with no script. */
 .mode-switch, .segments { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius); background: var(--inset); }
-.mode-switch { position: relative; isolation: isolate; }
-/* The pill behind the chosen option; it slides between the two. */
-.mode-switch::before {
+.mode-switch, .segments { position: relative; isolation: isolate; }
+/* The pill behind the chosen option; it slides between them. */
+:is(.mode-switch, .segments)::before {
   content: "";
   position: absolute;
   z-index: -1;
@@ -323,6 +334,11 @@ button.danger:not(:disabled):hover { background: var(--error); color: var(--erro
   background: var(--raised);
   box-shadow: 0 3px 10px rgb(10 18 80 / .16);
 }
+.segments::before { width: calc((100% - 4 * var(--space-1)) / 3); }
+.segments:has(label:nth-child(4))::before { width: calc((100% - 5 * var(--space-1)) / 4); }
+.segments:has(label:nth-child(2) > :checked)::before { translate: calc(100% + var(--space-1)) 0; }
+.segments:has(label:nth-child(3) > :checked)::before { translate: calc(200% + 2 * var(--space-1)) 0; }
+.segments:has(label:nth-child(4) > :checked)::before { translate: calc(300% + 3 * var(--space-1)) 0; }
 .mode-switch:has(#mode-note:checked)::before { translate: calc(100% + var(--space-1)) 0; }
 :is(.mode-switch, .segments) label {
   position: relative;
@@ -334,7 +350,6 @@ button.danger:not(:disabled):hover { background: var(--error); color: var(--erro
   cursor: pointer;
 }
 :is(.mode-switch, .segments) input { position: absolute; opacity: 0; pointer-events: none; }
-.segments label:has(:checked) { background: var(--raised); box-shadow: 0 3px 10px rgb(10 18 80 / .16); }
 :is(.mode-switch, .segments) label:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
 :is(.mode-switch, .segments) label:has(:disabled) { cursor: not-allowed; }
 #upload-form:has(#mode-note:checked) .file-only, #upload-form:has(#mode-file:checked) .note-only { display: none; }
@@ -398,6 +413,7 @@ textarea {
 .option-note, .share-note { color: var(--muted); font-size: .9375rem; line-height: 1.45; }
 #limit-note { margin-top: calc(-1 * var(--space-2)); }
 .option-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-3); }
+.more-options { display: none; }
 .view-settings.wide, #upload-form:has(#mode-note:checked) .view-settings, .view-settings:has(> .option-fields:not([hidden])), .view-settings:has(> #view-eligibility:not([hidden])) { grid-column: 1 / -1; }
 .check-label { display: flex; align-items: center; gap: var(--space-3); width: fit-content; min-height: 2.75rem; font-weight: 500; line-height: 1.25; }
 .check-label input { flex: none; width: 1.375rem; height: 1.375rem; margin: 0; accent-color: var(--accent); }
@@ -540,11 +556,9 @@ progress::-moz-progress-bar { background: var(--poppy); }
 .paper { max-width: 22.5rem; padding: 1.375rem 1.5rem; border-radius: var(--radius); background: #fff; box-shadow: 0 18px 30px rgb(10 18 80 / .22); font-size: 1.25rem; rotate: -2deg; }
 .paper svg { display: block; width: 100%; margin-top: var(--space-3); }
 
-@media (prefers-color-scheme: dark) {
-  .steps-section { --focus: var(--butter); background: var(--night); color: #fff; }
-  .steps-section h2 { color: var(--butter); }
-  .view-clear { background: #8fabeb; }
-}
+[data-theme="dark"] .steps-section { --focus: var(--butter); background: var(--night); color: #fff; }
+[data-theme="dark"] .steps-section h2 { color: var(--butter); }
+[data-theme="dark"] .view-clear { background: #8fabeb; }
 
 .site-footer { position: relative; display: none; background: var(--night); color: #fff; }
 
@@ -685,19 +699,89 @@ th { font-weight: 700; }
   .view { min-height: 19rem; }
 }
 
+/* Phones: the headline, a strip of the glass and the whole form fit on the first screen. */
 @media (width <= 40rem) {
-  .header-inner { min-height: 4.5rem; }
-  .landing-hero::before, .hero-glass { inset-block-start: -4.5rem; height: calc(100% + 4.5rem); }
+  :root { font-size: 1rem; }
+  .site-shell { width: calc(100% - 2rem); }
+  .header-inner { min-height: 3.5rem; }
+  .landing-hero::before, .hero-glass { inset-block-start: -3.5rem; height: calc(100% + 3.5rem); }
   .wordmark { font-size: 1.25rem; }
-  .site-header nav a { font-size: .9375rem; }
-  .content-section > .site-shell > h2 { margin-bottom: var(--space-8); }
+  .site-header nav, .hero-caption { display: none; }
+
+  .hero-layout { gap: 0; padding-block: .25rem 1.25rem; }
+  .hero-intro h1 { font-size: clamp(1.75rem, 8.8vw, 2.5rem); }
+  .hero-look { height: clamp(7rem, 17svh, 10rem); touch-action: pan-y; }
+  .panel, .view-panel { padding: .875rem; border-radius: 1.5rem; }
+  .hero-layout .panel { margin-inline: -.375rem; }
+  form { gap: .625rem; }
+  .file-picker { gap: .875rem; padding: .75rem 1rem; }
+  .file-picker svg { width: 2rem; height: 2rem; }
+  .file-picker strong { font-size: 1.125rem; }
+  #picker-hint { font-size: .9375rem; }
+  textarea { min-height: 7.5rem; }
+  .expiry legend { margin-bottom: .375rem; }
+  .limit-row { padding-inline-start: .125rem; }
+  .more-options {
+    display: flex;
+    justify-content: space-between;
+    padding-inline: .125rem .75rem;
+    background: none;
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .more-options:not(:disabled):hover { background: none; }
+  .more-options svg { width: 1.375rem; height: 1.375rem; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .options-open .more-options svg { rotate: 180deg; }
+  form:not(.options-open) :is(#option-group, #limit-note, #note-hint) { display: none; }
+  #limit-note { margin-top: 0; }
+  #upload-button, #decrypt, #copy-button, #native-share { min-height: 3.375rem; font-size: 1.125rem; }
+  /* The button stays in reach while the form is longer than the screen. */
+  #upload-button:enabled { position: sticky; z-index: 1; bottom: max(.75rem, env(safe-area-inset-bottom)); }
+
+  .result { gap: var(--space-4); }
+  .success-check { width: 2.75rem; height: 2.75rem; }
+  .result h2 { font-size: 1.75rem; }
+  .result .link-row a { display: -webkit-box; padding: 0; border: .75rem solid var(--field); /* Padding would show part of the cut-off line. */ overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: .9375rem; }
+
+  .content-section { padding-block: 2.75rem; }
+  .shares-section { padding-block: 0 1.25rem; }
+  .content-section > .site-shell > h2 { margin-bottom: 1.25rem; font-size: 2rem; }
+  .content-section h3 { font-size: 1.25rem; }
+  .content-section .panel h2 { font-size: 1.65rem; }
+  .steps { gap: 1.25rem; }
+  .steps li { grid-template-columns: 6.5rem minmax(0, 1fr); gap: .125rem 1rem; }
+  .step-art { grid-row: 1 / span 2; align-self: start; aspect-ratio: 1; border-radius: 1.25rem; }
+  .step-art > svg { width: 3.5rem; }
+  .steps p, .view p { font-size: 1rem; line-height: 1.4; }
+  .steps h3 { align-self: end; }
+  .steps p { align-self: start; }
+  .views { gap: .75rem; }
+  .view { min-height: 0; padding: .75rem; border-radius: 1.5rem; }
+  .view.ribs { padding-top: 5rem; }
+  .view-plate { padding: 1rem; border-radius: 1rem; }
+  .view-clear { gap: 1rem; padding: 1.25rem 1.375rem; }
+  .paper { max-width: 15rem; padding: .875rem 1rem; font-size: 1rem; }
+
+  .scene, .scene.wide-viewer, .scene:has(#bundle:not([hidden])) { width: calc(100% - 2rem); padding-block: .75rem 2rem; }
+  .scene h1 { margin-bottom: .5rem; font-size: 2.125rem; }
+  .scene-icon { width: 3rem; height: 3rem; margin-bottom: .875rem; }
+  .scene-icon::before { width: 1.4rem; height: 1rem; }
+  .scene-icon::after { width: .95rem; height: .75rem; border-width: .21rem; }
+  .notice { margin-bottom: 1.25rem; font-size: 1.0625rem; }
+  /* Shared files become a compact list. */
+  #member-grid { gap: .5rem; margin-top: 1rem; }
+  #member-grid li { display: grid; grid-template-columns: 3.75rem minmax(0, 1fr); gap: .125rem .75rem; align-items: center; }
+  #member-grid :is(img, .member-icon) { grid-row: 1 / span 2; height: 3.75rem; }
+  #member-grid .glyph-file::before { scale: .6; }
+  #member-grid li > :nth-child(n + 4) { grid-column: 1 / -1; }
+  #member-grid bdi { align-self: end; }
+  #member-grid small { margin: 0; align-self: start; }
+  #member-grid button { margin-top: .5rem; }
+
   #my-shares-list li { grid-template-columns: 1fr 1fr; }
   #my-shares-list li > div { grid-column: 1 / -1; }
+  .footer-links { padding-block: .75rem; }
   .footer-source { margin-inline-start: 0; padding-inline: var(--space-2); }
-}
-
-@media (width <= 24rem) {
-  .option-group { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -707,8 +791,13 @@ th { font-weight: 700; }
 
   /* Files <-> Secret note (two keyframe names so each switch restarts the stretch): the pill flows across like a droplet and the new fields melt in.
      Only after the person switches (upload.js adds .mode-anim), so nothing wobbles on page load. */
-  .segments label { transition: background-color .2s ease; }
-  .mode-anim .mode-switch::before { transition: translate .55s cubic-bezier(.34, 1.4, .64, 1); }
+  .theme-knob { transition: translate .5s cubic-bezier(.34, 1.4, .64, 1), background-color .3s ease; }
+  .theme-knob svg { transition: opacity .3s ease, rotate .5s var(--ease-out), scale .5s var(--ease-out); }
+  .pill-anim .segments:has(label:nth-child(1) > :checked)::before { animation: liquid-left .6s var(--ease-out); }
+  .pill-anim .segments:has(label:nth-child(2) > :checked)::before { animation: liquid-middle .6s var(--ease-out); }
+  .pill-anim .segments:has(label:nth-child(3) > :checked)::before { animation: liquid-right .6s var(--ease-out); }
+  .pill-anim .segments:has(label:nth-child(4) > :checked)::before { animation: liquid-end .6s var(--ease-out); }
+  .pill-anim .segments::before, .mode-anim .mode-switch::before { transition: translate .55s cubic-bezier(.34, 1.4, .64, 1); }
   .mode-anim .mode-switch:has(#mode-note:checked)::before { animation: liquid-right .6s var(--ease-out); }
   .mode-anim .mode-switch:has(#mode-file:checked)::before { animation: liquid-left .6s var(--ease-out); }
   .mode-anim:has(#mode-note:checked) .note-only, .mode-anim:has(#mode-file:checked) .file-only:not([hidden]) {
@@ -761,6 +850,8 @@ th { font-weight: 700; }
 @keyframes glow { to { box-shadow: 0 0 0 .45rem rgb(29 53 224 / .16); } }
 @keyframes liquid-right { 35% { scale: 1.22 .86; } 65% { scale: .95 1.05; } 100% { scale: 1; } }
 @keyframes liquid-left { 35% { scale: 1.22 .86; } 65% { scale: .95 1.05; } 100% { scale: 1; } }
+@keyframes liquid-middle { 35% { scale: 1.22 .86; } 65% { scale: .95 1.05; } 100% { scale: 1; } }
+@keyframes liquid-end { 35% { scale: 1.22 .86; } 65% { scale: .95 1.05; } 100% { scale: 1; } }
 @keyframes glow-once { 40% { box-shadow: 0 0 0 .5rem rgb(29 53 224 / .22); } }
 /* Same as liquid-in, under its own name so the status melts in again when the person returns verified. */
 @keyframes liquid-back {

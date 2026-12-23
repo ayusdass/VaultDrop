@@ -69,10 +69,11 @@ test("the owner gives a link more time and downloads, then revokes it", async ({
   const {link, manage} = await share(page);
   await page.goto(manage);
   await page.locator("#new-limit").fill("5");
-  await page.locator("#new-expiry").selectOption("168");
+  await page.locator("#new-expiry").getByText("7 days").click();
   await page.getByRole("button", {name: "Save changes"}).click();
   await expect(page.locator("#status")).toContainText("Changes saved");
   await expect(page.locator("#share-state")).toContainText("0 of 5 downloads used");
+  await expect(page.getByRole("radio", {name: "Keep"})).toBeChecked();
 
   await page.goto("/");
   await expect(page.locator("#my-shares-list")).toContainText("5 downloads allowed");
@@ -83,4 +84,29 @@ test("the owner gives a link more time and downloads, then revokes it", async ({
   await page.locator("#revoke").click();
   await expect(page.locator("#status")).toHaveText("Share link revoked.");
   expect((await page.request.get(link)).status()).toBe(404);
+});
+
+test("the light and dark switch is remembered on other pages", async ({page}) => {
+  await page.emulateMedia({colorScheme: "light"});
+  await page.goto("/");
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("data-theme", "light");
+  await page.getByRole("switch", {name: "Dark mode"}).click();
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await page.goto("/privacy");
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await expect(page.getByRole("switch", {name: "Dark mode"})).toBeChecked();
+});
+
+test("on a phone, a folded option that needs fixing unfolds", async ({page}) => {
+  await page.setViewportSize({width: 390, height: 664});
+  await page.goto("/");
+  await page.locator("#file").setInputFiles({name: "a.txt", mimeType: "text/plain", buffer: Buffer.from("a")});
+  await expect(page.locator("#upload-button")).toBeEnabled();
+  await expect(page.locator("#password-toggle")).toBeHidden();
+  await page.locator("#more-options").click();
+  await page.getByLabel("Require a password").check();
+  await page.locator("#more-options").click();
+  await page.locator("#upload-button").click();
+  await expect(page.locator("#share-password")).toBeFocused();
 });
