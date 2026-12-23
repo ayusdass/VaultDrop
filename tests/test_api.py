@@ -1093,8 +1093,8 @@ def test_download_notifies_only_opted_in_shares_after_commit(client, monkeypatch
     sent = []
     monkeypatch.setattr(notifications.EXECUTOR, "submit", lambda _fn, *args: sent.append(args))
 
-    assert browser.post("/api/uploads", json={"file_size": 1, "notify_webhook": "https://10.0.0.1/"}).status_code == 400
-    assert browser.post("/api/uploads", json={"file_size": 1, "notify_webhook": "http://example.com/"}).status_code == 400
+    # The webhook option was removed.
+    assert browser.post("/api/uploads", json={"file_size": 1, "notify_webhook": "https://hooks.example.com/"}).status_code == 400
     # Email stays off until Brevo is configured.
     assert browser.post("/api/uploads", json={"file_size": 1, "notify_email": "me@example.com"}).status_code == 400
     assert 'data-email=""' in browser.get("/").text
@@ -1112,7 +1112,10 @@ def test_download_notifies_only_opted_in_shares_after_commit(client, monkeypatch
     assert browser.get(f"/api/files/{quiet}/download").status_code == 200
     assert sent == []
 
-    loud = share(notify_webhook="https://hooks.example.com/vaultdrop")
+    # A share created before the removal keeps its webhook until it expires.
+    loud = share()
+    with app.state.sessions.begin() as db:
+        db.get(UploadSession, loud).notify_webhook = "https://hooks.example.com/vaultdrop"
     assert browser.get(f"/api/files/{loud}/download").status_code == 200
     settings, email, webhook, event = sent[0]
     assert (email, webhook) == (None, "https://hooks.example.com/vaultdrop")

@@ -9,24 +9,6 @@ from backend import notifications
 from backend.config import Settings
 
 
-@pytest.mark.parametrize("url,ok", [
-    ("https://hooks.example.com/vaultdrop?x=1", True),
-    ("https://8.8.8.8/hook", True),
-    ("http://hooks.example.com/", False),
-    ("https://user:pw@hooks.example.com/", False),
-    ("https://hooks.example.com:8443/", False),
-    ("https://127.0.0.1/", False),
-    ("https://169.254.169.254/latest", False),
-    ("https://[::1]/", False),
-    ("https://10.0.0.5/", False),
-    ("https://localhost/", False),
-    ("https://db.internal/", False),
-    ("https://hooks.example.com:99999/", False),
-])
-def test_webhook_urls_must_be_public_https(url, ok):
-    assert notifications.valid_webhook(url) is ok
-
-
 def test_dns_must_resolve_only_to_public_addresses(monkeypatch):
     def resolve(addresses):
         monkeypatch.setattr(socket, "getaddrinfo", lambda *_a, **_k: [

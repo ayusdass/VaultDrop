@@ -132,15 +132,11 @@
                   <p id="password-note" class="option-note">Use at least 4 characters. Longer is safer, ideally a few unrelated words. Send the password separately from the share link.</p>
                 </div>
               </div>
-              <div class="view-settings wide">
+              <div id="notify-option" class="view-settings wide" hidden>
                 <label class="check-label"><input id="notify-toggle" type="checkbox"> Notify me when it's opened</label>
                 <div id="notify-settings" class="option-fields" data-email="<!--email-->" hidden>
-                  <div id="notify-email-field" class="option-fields" hidden>
-                    <label for="notify-email">Email address</label>
-                    <input id="notify-email" type="email" maxlength="254" autocomplete="email" disabled>
-                  </div>
-                  <label for="notify-webhook">Webhook URL (optional)</label>
-                  <input id="notify-webhook" type="url" maxlength="2048" pattern="https://.+" placeholder="https://" autocomplete="off" disabled>
+                  <label for="notify-email">Email address</label>
+                  <input id="notify-email" type="email" maxlength="254" autocomplete="email" disabled>
                   <p class="option-note">You get the time and, if known, the country of each download. Never the file, its name, or its key.</p>
                 </div>
               </div>

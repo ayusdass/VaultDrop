@@ -29,7 +29,7 @@ Version 2.0: [watch the walkthrough](docs/vaultdrop-v2-demo.mp4), see the [scrol
 - **View-only sharing.** A single compatible image or PDF displays on a canvas with the recipient label and UTC date. The viewer caps source files at 32 MiB and shows a still frame for animated images.
 - **Secret notes.** Switch to **Note** to share an encrypted message. Choose how many times it can be read (once by default). When the reads run out, the link stops working and the note is deleted.
 - **My shares.** Optionally keep a list of your shares and their manage links in this browser, encrypted with a non-extractable key. Nothing extra is sent to the server.
-- **Download alerts.** Optionally get an email (Brevo) or webhook call when a share is downloaded or opened. See [Optional download notifications](#optional-download-notifications).
+- **Download alerts.** Optionally get an email (Brevo) when a share is downloaded or opened. See [Optional download notifications](#optional-download-notifications).
 - **Policy pages.** `/privacy`, `/terms` and `/abuse` explain what the server keeps and how to report a share.
 - **Abuse controls.** Production uploads require Turnstile. VaultDrop also applies IP-based request limits, daily upload quotas, and a storage cap. Recipients can report abuse.
 
@@ -125,10 +125,9 @@ In the Cloudflare dashboard, open **Turnstile → Add widget**. Give the widget 
 
 ## Optional download notifications
 
-Senders can opt in at upload time to hear when a share is downloaded or opened. A notification carries only the action, the time, the country if GeoLite2 is configured, the use count, and the first 8 characters of the share ID. It never carries the file, its name, the full share ID, or the key. Each email address or webhook URL gets at most 20 notifications an hour.
+Senders can opt in at upload time to hear when a share is downloaded or opened. A notification carries only the action, the time, the country if GeoLite2 is configured, the use count, and the first 8 characters of the share ID. It never carries the file, its name, the full share ID, or the key. Each email address gets at most 20 notifications an hour.
 
-- **Webhooks** need no setup. VaultDrop posts JSON to public HTTPS URLs on port 443 only. It resolves the host and refuses private, loopback, and link-local addresses, does not follow redirects, and gives up after 5 seconds.
-- **Email** uses the Brevo HTTPS API, since Render's free tier blocks SMTP ports. Create a free Brevo account, verify a sender address under **Senders, Domains & Dedicated IPs → Senders**, then create a key under **SMTP & API → API Keys**. Set `BREVO_API_KEY` to the key and `NOTIFY_EMAIL_FROM` to the verified sender. Without both, the email option stays hidden. [Brevo API keys](https://help.brevo.com/hc/en-us/articles/209467485)
+Email uses the Brevo HTTPS API, since Render's free tier blocks SMTP ports. Create a free Brevo account, verify a sender address under **Senders, Domains & Dedicated IPs → Senders**, then create a key under **SMTP & API → API Keys**. Set `BREVO_API_KEY` to the key and `NOTIFY_EMAIL_FROM` to the verified sender. Without both, the notification option stays hidden. [Brevo API keys](https://help.brevo.com/hc/en-us/articles/209467485)
 
 ## Deploy to Render
 

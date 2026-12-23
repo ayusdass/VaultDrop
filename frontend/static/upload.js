@@ -37,8 +37,8 @@ const challenge = document.querySelector("#upload-challenge");
 const notifyToggle = document.querySelector("#notify-toggle");
 const notifySettings = document.querySelector("#notify-settings");
 const notifyEmail = document.querySelector("#notify-email");
-const notifyWebhook = document.querySelector("#notify-webhook");
-const emailAvailable = notifySettings.dataset.email === "on";
+// Hidden unless the server can send email.
+document.querySelector("#notify-option").hidden = notifySettings.dataset.email !== "on";
 const shareAnother = document.querySelector("#share-another");
 const nativeShare = document.querySelector("#native-share");
 const qrCanvas = document.querySelector("#share-qr");
@@ -119,14 +119,10 @@ document.querySelector("#suggest-password").addEventListener("click", () => {
 function updateNotifyOptions() {
   const enabled = notifyToggle.checked && !notifyToggle.disabled;
   notifySettings.hidden = !enabled;
-  document.querySelector("#notify-email-field").hidden = !emailAvailable;
-  notifyEmail.disabled = !enabled || !emailAvailable;
-  notifyWebhook.disabled = !enabled;
-  notifyEmail.required = enabled && emailAvailable && !notifyWebhook.value;
-  notifyWebhook.required = enabled && !emailAvailable;
+  notifyEmail.disabled = !enabled;
+  notifyEmail.required = enabled;
 }
 notifyToggle.addEventListener("change", updateNotifyOptions);
-notifyWebhook.addEventListener("input", updateNotifyOptions);
 
 let selection;
 let approvedFile;
@@ -450,7 +446,6 @@ form.addEventListener("submit", async (event) => {
   passwordInput.disabled = true;
   notifyToggle.disabled = true;
   notifyEmail.disabled = true;
-  notifyWebhook.disabled = true;
   const notifying = notifyToggle.checked;
   clearLinks();
   progressPanel.hidden = false;
@@ -471,8 +466,7 @@ form.addEventListener("submit", async (event) => {
       recipientLabel,
       password,
       turnstileToken: challengeToken || undefined,
-      notifyEmail: notifying && emailAvailable && notifyEmail.value || undefined,
-      notifyWebhook: notifying && notifyWebhook.value || undefined,
+      notifyEmail: notifying && notifyEmail.value || undefined,
       onStage(message) {
         status.textContent = message;
         buttonProgress.dataset.text = progressDetail.textContent; // Clears "Paused" on a retry.
@@ -541,7 +535,7 @@ form.addEventListener("submit", async (event) => {
     progressPanel.hidden = true;
     const messages = {
       403: "Complete a new upload verification and try again.",
-      400: notifying ? "Check the notification email or webhook URL. Webhooks must be public HTTPS addresses." : "The upload could not be completed. Try again.",
+      400: notifying ? "Check the notification email address." : "The upload could not be completed. Try again.",
       413: "This file exceeds the upload size limit.",
       429: "The upload quota or request limit is used up. Try again later.",
       507: "VaultDrop storage is currently full.",

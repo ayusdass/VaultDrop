@@ -61,6 +61,7 @@ class UploadSession(Base):
     download_limit: Mapped[int] = mapped_column(SmallInteger)
     # Opt-in download notifications. Deleted with the share by cleanup.
     notify_email: Mapped[str | None] = mapped_column(String(254))
+    # No longer offered; only shares created before its removal have one.
     notify_webhook: Mapped[str | None] = mapped_column(String(2048))
 
 
