@@ -49,7 +49,7 @@ test("a secret note with 2 reads opens twice and is refused on the third", async
   const text = `VaultDrop note check ${Date.now()}`;
 
   await page.goto("/");
-  await page.getByText("Note", {exact: true}).click();
+  await page.getByText("Secret note", {exact: true}).click();
   await expect(page.locator("#mode-note")).toBeChecked();
   await expect(page.locator("#limit-label")).toHaveText("Reads allowed");
   await expect(page.locator("#limit")).toHaveValue("1");

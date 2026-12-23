@@ -33,6 +33,8 @@ test("the button holds at 99% until the server confirms, then ticks and resets",
   await expect(page.locator("#status")).toBeInViewport({ratio: 1});
 
   await page.locator("#share-another").click();
+  await page.getByRole("button", {name: "More"}).click();
+  await expect(page.locator("#limit")).toHaveValue("2");
   await expect(button).toHaveText("Create link");
   await expect(button).toHaveClass("");
   expect(await progress(button)).toBe("");

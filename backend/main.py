@@ -156,7 +156,7 @@ def content_policy(request: Request) -> str:
         # Authorize only the adaptive favicon's embedded color-scheme rule.
         return (
             "default-src 'none'; frame-ancestors 'none'; "
-            "style-src 'sha256-lUxr4uSQhgMY3FwDTc0WRaDSOCJ46mqiTpLahYX0MM4='"
+            "style-src 'sha256-xfwpeR7WJkruMboKo6Jf9p3TJblfTUF7/zAbAwEnEF8='"
         )
     if request.url.path == "/challenge" and settings.turnstile_site_key:
         provider = "https://challenges.cloudflare.com"
