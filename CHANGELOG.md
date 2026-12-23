@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## v4.0.0 (2026-12-23)
+
+VaultDrop 4.0 has a new design on every page, a layout made for phones, a light and dark switch, and downloads that survive a dropped connection. Encryption works the same way as in 3.0: the server still never sees your files, notes or keys.
+
+[Watch the version 4 walkthrough](docs/vaultdrop-v4-demo.mp4)
+
+![VaultDrop 4.0 home page with ribbed glass over cobalt blue](docs/images/vaultdrop-v4-home.png)
 
 ### Sharing
 - A dropped connection no longer ends a download. The recipient's browser reconnects and carries on, so a one-time link isn't lost to a short Wi-Fi drop.
@@ -20,6 +26,7 @@
 - A light and dark switch at the top of every page, remembered in your browser. Until you use it, the site follows the device setting.
 - Expiry is now one tap with a sliding pill, on the home page and the manage page, and the download limit has minus and plus buttons.
 - The decryption key is highlighted in the finished link.
+- The upload check tab matches the rest of the site, with a short animation on the way there and back.
 - New icon colours and link preview image.
 - The download limit can be changed again after an upload. It used to stay locked until the page was reloaded.
 - **Create link** fills up as the upload runs, showing the percentage and speed, then draws a tick when the server confirms the upload.
