@@ -24,7 +24,7 @@ Version 2.0: [watch the walkthrough](docs/vaultdrop-v2-demo.mp4), see the [scrol
 - **Encrypted sharing.** Each share gets a random 256-bit AES-GCM key. The browser encrypts the contents, filename, MIME type, and any watermark label. Optional password protection wraps the file key with a key derived using PBKDF2-SHA256, a random salt, and 600,000 iterations.
 - **Several files, one link.** Choose or drop up to 20 files. Review each metadata report, remove files, and track individual progress. Recipients see a thumbnail grid, download files separately, or use **Save all**. Images keep their cleaned file formats. No archive or extraction step is needed.
 - **Metadata review.** Before upload, VaultDrop reports what it removed from JPEG, PNG, WebP, and PDF files. Other formats display a warning. Image data is preserved where possible. Images that need orientation or color conversion can become lossless PNGs.
-- **Resumable transfers.** Uploads use 5 MB chunks and resume after a dropped connection while the sender keeps the tab open. The default total size limit is 500 MB. Recipients decrypt one chunk at a time. Compatible browsers save directly to disk. Other browsers use an in-memory fallback up to 32 MiB.
+- **Resumable transfers.** Uploads use 5 MB chunks and resume after a dropped connection while the sender keeps the tab open. The default total size limit is 500 MB. Recipients decrypt one chunk at a time. A production download also retries through a dropped connection for up to 100 seconds without spending another use. Compatible browsers save directly to disk. Other browsers hold the file in memory, and warn first above 32 MiB.
 - **Sharing controls.** Links expire after one hour, one day, or seven days. A limit of 1–100 controls downloads, views, or multi-file sessions. The default is 1. A private manage link lets the sender revoke the share and view a country-level access log.
 - **View-only sharing.** A single compatible image or PDF displays on a canvas with the recipient label and UTC date. The viewer caps source files at 32 MiB and shows a still frame for animated images.
 - **Secret notes.** Switch to **Note** to share an encrypted message. Choose how many times it can be read (once by default). When the reads run out, the link stops working and the note is deleted.
@@ -55,7 +55,7 @@ Development defaults to a local object store. Production uses private R2 and Pos
 1. The sender reviews the metadata report for each selected file. The browser generates a new key and encrypts each reviewed copy separately. Each chunk has a unique IV, and its index, total count, and final-chunk flag are authenticated.
 2. The browser puts the key after `#` in the share URL. For password-protected shares, this fragment carries the wrapped key. The browser keeps the fragment out of HTTP requests, and the sender shares the password separately. [MDN on URI fragments](https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Fragment)
 3. The recipient's browser reads the fragment, unlocks the key if needed, fetches ciphertext, and authenticates and decrypts it locally. A failed verification aborts a streamed save before it commits.
-4. The manage link carries a separate secret. PostgreSQL stores its hash. The manage link grants access to the audit log and revocation control.
+4. The manage link carries a separate secret. PostgreSQL stores its hash. The manage link grants access to the audit log, expiry and limit changes, and revocation. A link can be extended up to 30 days after it was created.
 
 ### Sharing several files
 
@@ -67,7 +67,7 @@ Development defaults to a local object store. Production uses private R2 and Pos
 
 A bundle session lasts **up to 15 minutes**, bounded by the link expiry. Keep the tab open. Reloading or closing it loses the claim. Repeated saves and retries in that session use no additional slots. A limit of one admits only the first session. An exhausted link can still be revoked from its manage page while that session is active. The access log records one **viewed** event per admission, with no per-file history.
 
-Each file over 32 MiB needs a browser with direct disk saving, such as desktop Chrome. For these bundles, **Save all** uses a folder picker where available. Without one, use individual downloads for larger files. Small files are authenticated in memory one at a time. Direct writes commit only after all chunks of that file verify. A failed file leaves previously saved files intact.
+Files over 32 MiB save straight to disk in browsers that support it, such as desktop Chrome, and **Save all** uses a folder picker there. Other browsers authenticate each file in memory, one at a time, before saving it. Direct writes commit only after all chunks of that file verify. A failed file leaves previously saved files intact.
 
 ### Access and cleanup
 
@@ -321,7 +321,7 @@ If you deliberately change shipped frontend scripts or styles, run `python tools
 - **Forwarding and passwords.** Anyone with the full link can access an unprotected share while it remains available. A password-protected link also requires the password. A stolen password-protected link allows offline password guessing, so use a strong, unique passphrase.
 - **Metadata scope.** Cleanup does not redact visible text, annotations, or identifiers embedded in the actual content. Protected PDFs need an unlocked copy, and rewriting a PDF can invalidate its digital signatures. Unsupported formats may still contain metadata.
 - **Session limits.** A lost claim response or a wrong but correctly formatted key can consume a use. Anyone with the claim can request ciphertext until it expires. Decryption still requires the share key. A session is a bearer capability, so it cannot guarantee the identity of one person.
-- **Browser resources.** Very large PDFs may exceed the browser's memory during metadata cleanup. The in-memory download fallback and view-only mode use a 32 MiB cap. Closing or refreshing the upload tab ends that browser session's resume.
+- **Browser resources.** Very large PDFs may exceed the browser's memory during metadata cleanup. So may a large download in a browser without direct disk saving. View-only mode uses a 32 MiB cap. Closing or refreshing the upload tab ends that browser session's resume.
 - **Free hosting.** Render's free web service can sleep. The scheduled GitHub Actions cleanup still runs, but GitHub may delay it. Its local filesystem is temporary, so production user uploads go to R2. Free Render Postgres expires after 30 days. Use a durable plan or service for long-lived data. [Render free-tier limits](https://render.com/docs/free)
 
 See [THREAT_MODEL.md](THREAT_MODEL.md) for the trust boundaries, attacker assumptions, and retained data.

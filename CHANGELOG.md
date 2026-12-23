@@ -3,8 +3,20 @@
 ## Unreleased
 
 ### Sharing
+- A dropped connection no longer ends a download. The recipient's browser reconnects and carries on, so a one-time link isn't lost to a short Wi-Fi drop.
+- Files over 32 MiB can now be downloaded on iPhone, Safari and Firefox. These browsers hold the file in memory, so the page says so before the download is used.
+- Recipients see download progress, and are asked before closing a tab that holds an unsaved file.
+- **Create link** starts the upload check by itself and finishes the link once it passes.
+- Paste files or screenshots, or drop files anywhere on the page.
+- **Suggest a strong one** fills in a random password. You can copy the password again next to the finished link.
+- The manage page can give a link more time (up to 30 days after it was created) or change how many downloads it allows. Revoking now asks for a second click.
 - Secret notes can now be read more than once. In **Note** mode, set **Reads allowed** (1 to 100, default 1). Every opening uses one read, whoever opens the link; when the reads run out the link stops working and the note is deleted. The recipient page says how many reads are left after theirs.
 - My shares shows the limit you chose for each new share (for example "2 reads allowed").
+
+### Site
+- Dark mode, following the device setting.
+- Repeat visits load only the page itself. Scripts, styles and fonts are kept by the browser under a URL that changes with their content.
+- Static files and `/health` no longer write to the database.
 
 ## v3.0.0 (2026-12-13)
 

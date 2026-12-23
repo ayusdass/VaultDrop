@@ -7,7 +7,7 @@
 }
 
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
   --paper: #f5f6f2;
   --surface: #fff;
   --inset: #edf3ed;
@@ -125,7 +125,7 @@ h2 { font-size: clamp(1.5rem, 3vw, 2.125rem); letter-spacing: -.045em; }
 h3 { font-size: 1.05rem; letter-spacing: -.02em; }
 p { line-height: 1.55; }
 
-.landing-hero { background: radial-gradient(ellipse at 21% 37%, rgb(221 237 226 / .45), transparent 66%); }
+.landing-hero { background: radial-gradient(ellipse at 21% 37%, var(--hero-glow), transparent 66%); }
 
 .hero-layout {
   display: grid;
@@ -398,7 +398,7 @@ button.danger:not(:disabled):hover { background: var(--error-surface); }
   width: calc((100% - 3 * var(--space-1)) / 2);
   border-radius: .6rem;
   background: var(--surface);
-  box-shadow: 0 1px 3px #183e2e26, inset 0 1px 0 rgb(255 255 255 / .95);
+  box-shadow: 0 1px 3px #183e2e26, inset 0 1px 0 var(--glass-edge);
 }
 .mode-switch:has(#mode-note:checked)::before { translate: calc(100% + var(--space-1)) 0; }
 .mode-switch label {
@@ -686,10 +686,14 @@ body:has(#upload-progress[hidden]):has(#share[hidden]):has(#password-settings[hi
 #share-state { margin-bottom: var(--space-3); }
 .manage-heading { margin-block: var(--space-6) var(--space-3); font-size: 1.35rem; }
 .table-scroll { overflow-x: auto; }
+#events td:first-child { white-space: nowrap; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: var(--space-3) var(--space-2); border-bottom: 1px solid var(--line); text-align: left; }
 th { background: var(--inset); }
 #older { margin-top: var(--space-4); }
+.manage-limits { margin-bottom: var(--space-5); }
+.manage-limits .manage-heading { margin-bottom: 0; }
+.manage-limits button { justify-self: start; }
 .abuse-report { margin-top: var(--space-5); color: var(--muted); }
 .abuse-report summary { width: fit-content; min-height: 2.75rem; padding-block: var(--space-2); cursor: pointer; }
 .abuse-report form { margin-top: var(--space-3); }
@@ -736,6 +740,57 @@ th { background: var(--inset); }
   --glass-shadow: inset 0 1px 0 rgb(255 255 255 / .95), inset 0 -1px 0 rgb(255 255 255 / .3),
     0 28px 56px -30px #183e2e70, 0 6px 18px #183e2e10;
   --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --inset-glass: rgb(237 243 237 / .72);
+  --header-glass: rgb(245 246 242 / .55);
+  --hero-glow: rgb(221 237 226 / .45);
+  --shimmer: #3d8a66;
+  --blob-a: #96d4ae;
+  --blob-b: #a3d6ea;
+  --blob-c: #c4e6a6;
+  --blob-d: #c9e79c;
+  --blob-e: #8fd0bd;
+}
+
+/* Dark mode follows the device setting. Only colours change. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0c1511;
+    --surface: #15211b;
+    --inset: #1b2a22;
+    --ink: #e8f1eb;
+    --muted: #a9bdb1;
+    --accent: #8ad3ac;
+    --accent-hover: #a6e2c1;
+    --accent-text: #0b1c13;
+    --tint: #21392d;
+    --line: #2c4237;
+    --field-line: #6f8c7c;
+    --focus: #a6e2c1;
+    --error: #ffb1a6;
+    --error-surface: #3a1d1a;
+    --shadow: 0 22px 45px -26px #000a, 0 4px 12px #0004;
+    --art-front: #1a2a22;
+    --art-back: #2b5540;
+    --art-stroke: #5d9276;
+    --brand-vault: #e8f1eb;
+    --brand-drop: #8ad3ac;
+    --glass: rgb(20 34 27 / .62);
+    --glass-tint: rgb(29 54 41 / .6);
+    --glass-edge: rgb(190 230 208 / .14);
+    --glass-shine: linear-gradient(140deg, rgb(200 240 218 / .09), rgb(255 255 255 / 0) 38%);
+    --glass-shadow: inset 0 1px 0 rgb(200 240 218 / .12), 0 28px 56px -30px #000c, 0 6px 18px #0004;
+    --inset-glass: rgb(32 50 41 / .6);
+    --header-glass: rgb(12 21 17 / .6);
+    --hero-glow: rgb(33 57 45 / .45);
+    --shimmer: #d2f5e1;
+    --blob-a: #14422d;
+    --blob-b: #123a47;
+    --blob-c: #27401a;
+    --blob-d: #2a3f17;
+    --blob-e: #0f4237;
+  }
+  .wordmark img { filter: brightness(2.3); }
+  .mode-switch::before { background: var(--tint); }
 }
 
 body::before {
@@ -745,11 +800,11 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(34vmax 26vmax at 14% 20%, #96d4ae, transparent 70%),
-    radial-gradient(26vmax 22vmax at 80% 38%, #a3d6ea, transparent 70%),
-    radial-gradient(30vmax 22vmax at 92% 8%, #c4e6a6, transparent 70%),
-    radial-gradient(40vmax 28vmax at 66% 84%, #c9e79c, transparent 70%),
-    radial-gradient(30vmax 24vmax at 18% 86%, #8fd0bd, transparent 70%);
+    radial-gradient(34vmax 26vmax at 14% 20%, var(--blob-a), transparent 70%),
+    radial-gradient(26vmax 22vmax at 80% 38%, var(--blob-b), transparent 70%),
+    radial-gradient(30vmax 22vmax at 92% 8%, var(--blob-c), transparent 70%),
+    radial-gradient(40vmax 28vmax at 66% 84%, var(--blob-d), transparent 70%),
+    radial-gradient(30vmax 24vmax at 18% 86%, var(--blob-e), transparent 70%);
 }
 
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
@@ -761,11 +816,11 @@ body::before {
       -webkit-backdrop-filter: var(--glass-blur);
       backdrop-filter: var(--glass-blur);
     }
-    .site-header { background: rgb(245 246 242 / .55); box-shadow: 0 1px 0 rgb(255 255 255 / .6) inset; }
+    .site-header { background: var(--header-glass); box-shadow: 0 1px 0 var(--glass-edge) inset; }
     .privacy-card { background: var(--glass-shine), var(--glass-tint); }
-    .art-card-front { background: var(--glass-shine), rgb(255 255 255 / .45); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+    .art-card-front { background: var(--glass-shine), var(--glass); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
     .upload-guide, .file-picker, .metadata-report, .upload-progress, .status:not(:empty), .link-row a {
-      background-color: rgb(237 243 237 / .72);
+      background-color: var(--inset-glass);
     }
   }
 }
@@ -818,7 +873,7 @@ button:not(.secondary, .danger, :disabled), .button:not(.secondary) { box-shadow
 
   @supports (background-clip: text) or (-webkit-background-clip: text) {
     .hero-intro h1 span {
-      background: linear-gradient(100deg, var(--accent) 30%, #3d8a66 50%, var(--accent) 70%) 0 0 / 250% 100%;
+      background: linear-gradient(100deg, var(--accent) 30%, var(--shimmer) 50%, var(--accent) 70%) 0 0 / 250% 100%;
       -webkit-background-clip: text;
       background-clip: text;
       color: transparent;

@@ -42,6 +42,13 @@
       </div>
       <p id="share-facts" class="option-note" data-size="<!--size-->" data-uses="<!--uses-->" data-unit="<!--unit-->" data-expires="<!--expires-->" hidden></p>
       <button id="decrypt" type="button" hidden>Decrypt file</button>
+      <div id="download-progress" class="upload-progress" hidden>
+        <div class="progress-heading">
+          <label for="progress-bar">Download progress</label>
+          <p id="progress-detail"></p>
+        </div>
+        <progress id="progress-bar" max="100" value="0" aria-describedby="progress-detail"></progress>
+      </div>
       <section id="decrypted-file" aria-label="Decrypted file" hidden>
         <p><strong id="file-name"></strong></p>
         <div class="link-row">

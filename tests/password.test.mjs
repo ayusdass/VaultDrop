@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {File} from "node:buffer";
 import {test} from "node:test";
 import {importShareKey, openEncryptedFile, prepareUpload} from "../frontend/static/crypto.mjs";
-import {decodeFragmentBytes, encodeFragmentBytes} from "../frontend/static/password.mjs";
+import {decodeFragmentBytes, encodeFragmentBytes, suggestPassword} from "../frontend/static/password.mjs";
 
 test("password links wrap the file key with a random salt, IV and fixed PBKDF2 cost", async () => {
   const password = "a test-only passphrase";
@@ -39,4 +39,10 @@ test("password links wrap the file key with a random salt, IV and fixed PBKDF2 c
   await assert.rejects(importShareKey(result.fragment, "wrong password"));
   wrapped[75] ^= 1;
   await assert.rejects(importShareKey("#p1." + encodeFragmentBytes(wrapped), password));
+});
+
+test("suggested passwords are random and easy to read", () => {
+  const passwords = new Set(Array.from({length: 50}, suggestPassword));
+  assert.equal(passwords.size, 50);
+  for (const password of passwords) assert.match(password, /^([a-km-np-z2-9]{4}-){3}[a-km-np-z2-9]{4}$/);
 });

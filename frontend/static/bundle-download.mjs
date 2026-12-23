@@ -1,5 +1,5 @@
 import {decryptMember, openBundle} from "./bundle.mjs";
-import {ciphertextBody} from "./ciphertext-network.mjs";
+import {beforeStall, ciphertextBody, keepTrying, TransferEnded} from "./ciphertext-network.mjs";
 import {CHUNK_BYTES, EncryptedFileError} from "./crypto.mjs";
 import {detectViewType, VIEW_MAX_BYTES, VIEW_TYPES} from "./file-types.mjs";
 
@@ -18,11 +18,9 @@ function downloadBlob(blob, name) {
   a.download = name;
   a.href = URL.createObjectURL(blob);
   a.click();
-  // Release each blob before Save all starts the next file.
-  return new Promise(resolve => setTimeout(() => {
-    URL.revokeObjectURL(a.href);
-    resolve();
-  }, 750));
+  // A phone can take a while to copy a large file out of the browser.
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+  return new Promise(resolve => setTimeout(resolve, 750));
 }
 
 async function unusedHandle(directory, name) {
@@ -71,6 +69,7 @@ export function bundleReceiver(id, signal, status, suggestedFilename) {
     if (response.status === 404) {
       if (token) end();
       else window.location.replace("/unavailable");
+      throw new TransferEnded("Transfer unavailable.");
     }
     if (!response.ok) throw new Error("Transfer unavailable.");
     // The same per-object path works for local octet streams and signed R2
@@ -81,7 +80,7 @@ export function bundleReceiver(id, signal, status, suggestedFilename) {
     let size = 0;
     try {
       for (;;) {
-        const {done, value} = await reader.read();
+        const {done, value} = await beforeStall(reader.read());
         if (done) break;
         size += value.byteLength;
         if (size > CHUNK_BYTES + 16) {
@@ -96,9 +95,11 @@ export function bundleReceiver(id, signal, status, suggestedFilename) {
     return new Blob(pieces).arrayBuffer();
   }
 
-  async function fetchObject(path) {
+  async function fetchObject(path, onPause) {
     if (!token || ended) throw new Error("This session has ended.");
-    return read(await fetch(endpoint + path, {headers: {Authorization: "Bearer " + token}, signal}));
+    return keepTrying(async () => read(await beforeStall(
+      fetch(endpoint + path, {headers: {Authorization: "Bearer " + token}, signal}),
+    )), signal, onPause);
   }
 
   function setBusy(value) {
@@ -151,11 +152,7 @@ export function bundleReceiver(id, signal, status, suggestedFilename) {
           galleryLabel(cards[readyImage.position].share, files[readyImage.position].name, "Save to gallery");
           readyImage = undefined;
         }
-        if (directory || large) {
-          if (!directory && !window.showSaveFilePicker) {
-            message.textContent = "Files over 32 MiB need direct saving in desktop Chrome.";
-            return;
-          }
+        if (directory || (large && window.showSaveFilePicker)) {
           const handle = directory ? await unusedHandle(directory, name)
             : await window.showSaveFilePicker({suggestedName: name});
           writable = await handle.createWritable();
@@ -164,7 +161,7 @@ export function bundleReceiver(id, signal, status, suggestedFilename) {
         const pieces = [];
         let done = 0;
         const chunks = decryptMember(key, id, file, position, (member, index) =>
-          fetchObject("/members/" + member + "/" + index));
+          fetchObject("/members/" + member + "/" + index, () => { message.textContent = "Paused, reconnecting…"; }));
         for await (const bytes of chunks) {
           if (writable) await writable.write(bytes);
           else pieces.push(new Blob([bytes]));
@@ -261,16 +258,9 @@ export function bundleReceiver(id, signal, status, suggestedFilename) {
     }
     saveAll.onclick = () => run(async () => {
       const large = files.some(file => file.size > VIEW_MAX_BYTES);
-      if (large && !window.showDirectoryPicker) {
-        status.textContent = "For files over 32 MiB, use individual downloads in desktop Chrome. Saving smaller files now.";
-      }
       const directory = large && window.showDirectoryPicker
         ? await window.showDirectoryPicker({mode: "readwrite"}) : null;
       for (let position = 0; position < files.length && !ended; position++) {
-        if (large && !directory && files[position].size > VIEW_MAX_BYTES) {
-          cards[position].message.textContent = "Use Download in desktop Chrome for this larger file.";
-          continue;
-        }
         await save(position, false, directory);
       }
     });

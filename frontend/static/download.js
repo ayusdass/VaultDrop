@@ -41,6 +41,9 @@ if (id) {
     }
   });
 }
+const progressPanel = document.querySelector("#download-progress");
+const progressBar = document.querySelector("#progress-bar");
+const progressDetail = document.querySelector("#progress-detail");
 const heading = document.querySelector("#file-heading");
 const notice = document.querySelector("#file-notice");
 const shareFacts = document.querySelector("#share-facts");
@@ -162,6 +165,9 @@ async function enableDownload() {
   let fileSize;
   let fileBlob;
   let objectUrl;
+  let transferring = false;
+  let saved = false;
+  let acceptedMemoryUse = false;
   const request = new AbortController();
   const isBundle = document.querySelector("#file-page").dataset.delivery === "bundle";
   const receiver = isBundle ? bundleReceiver(id, request.signal, status, suggestedFilename) : null;
@@ -180,8 +186,38 @@ async function enableDownload() {
       return null;
     }
     if (!response.ok || !response.body) throw new Error("Could not download the encrypted file.");
-    return openEncryptedFile(await ciphertextBody(response, id, section, request.signal), key);
+    const body = await ciphertextBody(response, id, section, request.signal, () => {
+      progressDetail.textContent = "Paused, reconnecting…";
+    });
+    return openEncryptedFile(section === "metadata" ? body : trackProgress(body), key);
   }
+
+  function trackProgress(body) {
+    let received = 0;
+    transferring = true;
+    progressBar.value = 0;
+    progressDetail.textContent = "0%";
+    progressPanel.hidden = false;
+    return body.pipeThrough(new TransformStream({
+      transform(chunk, controller) {
+        received += chunk.byteLength;
+        const done = Math.min(received, fileSize);
+        progressBar.value = Math.min(99, 100 * done / (fileSize || 1));
+        progressDetail.textContent = `${Math.floor(progressBar.value)}% · ${formatBytes(done)} of ${formatBytes(fileSize)}`;
+        controller.enqueue(chunk);
+      },
+    }));
+  }
+
+  function endProgress() {
+    transferring = false;
+    progressPanel.hidden = true;
+  }
+
+  // The link may be spent already, so leaving now could lose the file.
+  window.addEventListener("beforeunload", (event) => {
+    if (transferring || (fileBlob && !saved)) event.preventDefault();
+  });
 
   async function bufferFile() {
     const download = await fetchEncrypted("download");
@@ -196,6 +232,7 @@ async function enableDownload() {
       return new Blob(parts, {type: "application/octet-stream"});
     } finally {
       await download.discard();
+      endProgress();
     }
   }
 
@@ -256,8 +293,11 @@ async function enableDownload() {
       }
 
       if (!directSave) {
-        if (preview.size > MEMORY_LIMIT) {
-          status.textContent = "This browser can decrypt files up to 32 MiB in memory. Open the full link in Chrome to save this larger file.";
+        // Say so before the download is spent: this browser can't stream to disk.
+        if (preview.size > MEMORY_LIMIT && !acceptedMemoryUse) {
+          acceptedMemoryUse = true;
+          decryptButton.textContent = "Download here";
+          status.textContent = `This file is ${formatBytes(preview.size)}. This browser keeps all of it in memory until you save it, so close other tabs and apps first. If memory runs out, the download still counts. Chrome or Edge on a computer saves large files straight to disk.`;
           return;
         }
 
@@ -283,6 +323,7 @@ async function enableDownload() {
         : (viewerActivated ? "The watermarked viewer could not display this file." :
           "The encrypted file could not be downloaded. Try again.");
     } finally {
+      endProgress();
       decryptButton.disabled = false;
     }
   });
@@ -319,6 +360,7 @@ async function enableDownload() {
       link.href = objectUrl;
       link.download = metadata.name;
       link.click();
+      saved = true;
       return;
     }
 
@@ -343,6 +385,7 @@ async function enableDownload() {
         throw new EncryptedFileError("This file is view-only.");
       }
       await saveToDisk(handle, download);
+      saved = true;
       saveButton.hidden = true;
       previewButton.hidden = previewNote.hidden = true;
       status.textContent = "File saved.";
@@ -353,6 +396,7 @@ async function enableDownload() {
         ? "Download failed verification. The file was incomplete or changed. The partial save was discarded."
         : "The file could not be saved. Try downloading again.";
     } finally {
+      endProgress();
       previewButton.disabled = saveButton.disabled = false;
     }
   });
